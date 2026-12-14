@@ -1,30 +1,34 @@
-# Demo: RamBot on Agentforce (3 minutes)
+# Demo: RamBot on Agentforce (3–4 minutes, value first)
 
-Built in the new Agentforce Builder (Version 2, committed). Subagents: Agent Router, Program Information, Escalation, Off Topic, Ambiguous Question, Application Status, Advising Appointments.
+**Use for:** Tarang (Thu 12 Nov, 2 PM) if he asks for a quick demo; base for the discovery/demo panels at all three Salesforce teams.
+**Updated 12 Nov** for the current build (recruiting pivot, lead capture, new org). The old v2 subagent-tour version is replaced: a VP wants to see the business outcome, not the builder.
 
-**Use for:** Tarang (10 Nov), "What have you built with Agentforce?", and as the base for the discovery/demo panels at all three Salesforce teams.
+## The rule for this demo
+Show the **customer's journey and the business result**, not the configuration. One question per value point. Open the builder or a trace only if he asks "How does it work?"
 
-## The story (frame it as a customer, not a school project)
+## Story (say it, don't show anything yet), ~20s
+"Picture a small admissions team. Prospective students have questions about programs, cost and deadlines, especially international students, and most website visitors leave without ever talking to anyone. The goal: answer instantly with exact facts, turn interested visitors into leads, and hand off to a human when it matters."
 
-**Customer:** Gabelli graduate admissions. A small team answering the same questions all year: program details, "where's my application?", "can I talk to an advisor?"
-**Pain:** [ADD a number if you have it: e.g., inbox volume, response time.] Questions spike around deadlines; staff spend time on repeat questions instead of advising.
-**Goal:** Answer the repeat questions instantly, take simple actions, and hand off to a person when it matters.
+## Flow
 
-## Script
+| Time | Value point | Do this | Say this |
+|---|---|---|---|
+| 0:20–1:00 | **Instant, exact answers** | On the **live web chat**, ask a program + cost question (e.g., an MSBA question with "what would it cost me?") | "Tuition isn't guessed by the AI. It comes from program records, so it's exact and current." |
+| 1:00–1:40 | **Visitor → lead** (the money shot) | Ask about upcoming info sessions, then "register me and have a counselor follow up" + give a test name/email | "That's the moment most websites lose the visitor." |
+| 1:40–2:10 | **Proof in Salesforce** | Switch to Salesforce: open the new **Lead** — owner Admissions Advisors queue, source RamBot Web Chat, counselor note, campaign history, summary email | "The team starts the next morning with a qualified lead and full context, not an anonymous visitor." |
+| 2:10–2:40 | **Trust / guardrails** | Ask application status with a wrong email, then the right number + email | "It won't reveal anything until the applicant is verified, and the agent can only read applications, never edit them." |
+| 2:40–3:00 | **Human handoff** | Ask to talk to a person | "When it should hand off, it does, with a summary through Omni-Channel." |
+| 3:00–3:30 | **Value + SMB close** | Stop sharing | "For an SMB, it's the same pattern: answer the repeat questions, capture the lead after hours, hand off cleanly. In discovery I'd size it with their numbers: question volume, response time, and how many leads go cold." |
 
-| Time | Say | Show |
-|---|---|---|
-| 0:00–0:30 | The customer, their pain, what success looks like. | Nothing yet. Just talk. |
-| 0:30–1:00 | "Here's how I designed it: a router sends each question to a focused subagent, and anything off topic or unclear gets handled safely." | Explorer panel: the subagent list. |
-| 1:00–1:40 | Program question. | Live Test: ask about a specific program. Open the trace: router → Program Information. |
-| 1:40–2:10 | Action. | Ask application status (or book an advising appointment). Show what it pulls or does. |
-| 2:10–2:30 | Guardrails. | Ask something off topic or vague. Show Off Topic / Ambiguous Question handling, then ask for a human → Escalation. |
-| 2:30–3:00 | Value + testing. | "I tested 25–30 scenarios in Testing Center before trusting it." Close: what this saves the team, and what you'd ask in discovery to size it with their numbers. |
+If he asks how you know it works: "A 42-case regression suite: 100% routing, about 93% response accuracy, and I check action traces against source data, not just the AI grader."
 
-## Before you demo
-- [CHECK] What do **Application Status** and **Advising Appointments** actually do? Read real records or a Flow, or just answer from instructions? If they take a real action, lead with that; it's the strongest part. If not, say honestly "next I'd wire this to a Flow."
-- **"What can you do?" routes to Off Topic** (trace shows Off Topic / SMALL_TALK). It answers well, but a sharp viewer may notice. Consider a small "Greeting / Capabilities" path, or just don't open the trace for that question.
-- The version shows **Activate**. Preview works without activating, but activate it if you want to show it in a deployed channel.
-- Pre-write your demo questions in a note so you don't make typos live.
-- Close other browser tabs (password reset, job boards) before screen-sharing.
-- For SMB framing, add one line at the end: "The same pattern fits a 50-person company's service inbox: order status instead of application status."
+## Before 2 PM today (must do)
+- [ ] **Run the whole flow once on the live web chat in the org you'll demo from.** The agent was moved to a new org on 7 Nov; confirm the web chat, lead capture, email summary and Omni-Channel handoff all work there. If the live chat isn't set up in the new org, demo in the builder's Preview and say so.
+- [ ] Pre-write every demo question in a note (exact wording, test name and a test email you control). No typing on the fly.
+- [ ] Have the Lead list view and the Service Console open in tabs, ready to switch.
+- [ ] Use a fresh chat session: long chats were where the old router bug showed up.
+- [ ] Close unrelated browser tabs and notifications before screen-sharing.
+- [ ] Backup: if anything fails live, say "Let me show you the result from my test run" and open an existing lead (e.g., Rohan Mehta).
+
+## If he only has 60 seconds
+Skip the guardrail and handoff steps: question → lead → the Lead record in Salesforce → value close.

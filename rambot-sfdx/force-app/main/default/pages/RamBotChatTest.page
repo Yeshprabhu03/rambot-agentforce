@@ -9,7 +9,29 @@
     header p { margin: 6px 0 0; opacity: .85; }
     main { padding: 32px 40px; max-width: 760px; line-height: 1.5; }
     .note { background: #fff; border-left: 4px solid #860038; padding: 12px 16px; margin-top: 20px; }
-    .crisis { background: #eef5ff; border-left: 4px solid #2b6cb0; padding: 12px 16px; margin-top: 16px; font-size: 15px; }
+    /* Mic sits inside the chat's message box, just left of its send arrow. The chat is a Salesforce iframe on another
+       domain, so the button is placed over it from this page and kept aligned with the iframe's position. */
+    .rb-btn { position: fixed; z-index: 2147483647; display: none; width: 30px; height: 30px; border-radius: 50%; border: 0;
+      background: transparent; color: #5c5c5c; cursor: pointer; align-items: center; justify-content: center; padding: 0; }
+    .rb-btn.on { display: flex; }
+    .rb-btn:hover { background: #f0e6ea; color: #860038; }
+    .rb-btn svg { width: 20px; height: 20px; fill: currentColor; }
+    .rb-btn:focus-visible { outline: 2px solid #2b6cb0; outline-offset: 2px; }
+    #rb-voice[aria-pressed="true"] { background: #860038; color: #fff; }
+    #rb-mic.listening { background: #c62828; color: #fff; animation: rb-pulse 1.2s infinite; }
+    #rb-mic.speaking { background: #860038; color: #fff; }
+    @keyframes rb-pulse { 0% { box-shadow: 0 0 0 0 rgba(198,40,40,.5); } 70% { box-shadow: 0 0 0 10px rgba(198,40,40,0); } 100% { box-shadow: 0 0 0 0 rgba(198,40,40,0); } }
+    #rb-hint { position: fixed; z-index: 2147483647; display: none; background: #1d1d1f; color: #fff; font-size: 13px; padding: 6px 10px; border-radius: 8px; max-width: 280px; }
+    #rb-hint.on { display: block; }
+    #rb-panel { position: fixed; z-index: 2147483647; display: none; background: #fff; border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.2);
+      padding: 10px; box-sizing: border-box; font-size: 14px; }
+    #rb-panel.on { display: block; }
+    #rb-status { color: #555; margin-bottom: 6px; }
+    #rb-text { width: 100%; box-sizing: border-box; min-height: 56px; font: inherit; border: 1px solid #ccc; border-radius: 8px; padding: 6px 8px; resize: vertical; }
+    #rb-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+    #rb-actions button { border: 0; border-radius: 8px; padding: 6px 14px; font: inherit; cursor: pointer; }
+    #rb-send { background: #860038; color: #fff; }
+    #rb-cancel { background: #eee; color: #1d1d1f; }
   </style>
 </head>
 <body>
@@ -20,8 +42,321 @@
   <main>
     <p>Use the chat button in the lower right to talk to RamBot. Try asking which program fits you, what a program costs, when the next info session is, or about an application status (for example A-1003 with priya.shah@example.com).</p>
     <div class="note">To test the human handoff, set yourself to "Available - Messaging" in the Omni-Channel utility of the Service Console first, then ask RamBot for a real person.</div>
-    <div class="crisis" role="note">If you are thinking about hurting yourself or are in crisis, you don't have to wait for a chatbot: call or text <strong>988</strong> (Suicide and Crisis Lifeline, US) any time, or call <strong>911</strong> if you are in immediate danger. Outside the US, contact your local emergency number.</div>
+    <div class="note">Prefer to talk? Open the chat and click the microphone in the message box to speak a message (you can fix the words before sending). For a spoken conversation, click the speaker next to it: RamBot reads its replies aloud and listens for your next question. Voice works in Chrome, Edge and Safari; the browser's speech service turns your voice into text, and RamBot only receives the text.</div>
   </main>
+  <button id="rb-voice" class="rb-btn" type="button" aria-pressed="false" aria-label="Voice conversation: off" title="Voice conversation: RamBot reads replies aloud and listens again">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05A4.5 4.5 0 0 0 16.5 12zM14 3.23v2.06a7 7 0 0 1 0 13.42v2.06A9 9 0 0 0 14 3.23z"/></svg>
+  </button>
+  <button id="rb-mic" class="rb-btn" type="button" aria-label="Speak your message" title="Speak your message">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
+  </button>
+  <div id="rb-hint" role="status" aria-live="polite"></div>
+  <div id="rb-panel" aria-live="polite">
+    <div id="rb-status">Listening...</div>
+    <textarea id="rb-text" aria-label="What you said"></textarea>
+    <div id="rb-actions">
+      <button id="rb-cancel" type="button">Cancel</button>
+      <button id="rb-send" type="button">Send</button>
+    </div>
+  </div>
+  <script type='text/javascript'>
+  //<![CDATA[
+    // Voice for RamBot, built on the browser and the Enhanced Chat host APIs; the agent itself is unchanged.
+    //  - Mic: the browser turns speech into text. Typed mode shows the words for checking first; voice mode sends them.
+    //  - Voice conversation (speaker button): RamBot's replies arrive as onEmbeddedMessageSent events from the chat,
+    //    are read aloud with the browser's speech synthesis, and the mic listens again when the reply ends.
+    (function () {
+      var Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      var synth = window.speechSynthesis;
+      if (!Rec) { return; }
+      var mic = document.getElementById('rb-mic');
+      var voiceBtn = document.getElementById('rb-voice');
+      var hint = document.getElementById('rb-hint');
+      var panel = document.getElementById('rb-panel');
+      var status = document.getElementById('rb-status');
+      var text = document.getElementById('rb-text');
+      var rec = null, listening = false, speaking = false, voiceMode = false, open = false;
+      var spoken = {}, voiceStartedAt = 0, hintTimer = null, chosenVoice = null;
+
+      // ---- Position: buttons sit inside the chat's message box, left of its send arrow (measured offsets). ----
+      var MIC_RIGHT = 57, BTN_BOTTOM = 23, GAP = 34;
+      function frame() { return document.getElementById('embeddedMessagingFrame'); }
+      function place() {
+        var f = frame();
+        if (!open || !f) { return; }
+        var r = f.getBoundingClientRect();
+        var small = r.width < 200 || r.height < 200;
+        mic.classList.toggle('on', !small);
+        voiceBtn.classList.toggle('on', !small && !!synth);
+        if (small) { return; }
+        mic.style.left = (r.right - MIC_RIGHT - 30) + 'px';
+        mic.style.top = (r.bottom - BTN_BOTTOM - 30) + 'px';
+        voiceBtn.style.left = (r.right - MIC_RIGHT - 30 - GAP) + 'px';
+        voiceBtn.style.top = mic.style.top;
+        var w = Math.min(320, r.width - 32);
+        panel.style.width = w + 'px';
+        panel.style.left = (r.right - 16 - w) + 'px';
+        panel.style.bottom = (window.innerHeight - r.bottom + 66) + 'px';
+        hint.style.right = (window.innerWidth - r.right + 16) + 'px';
+        hint.style.bottom = (window.innerHeight - r.bottom + 66) + 'px';
+      }
+      function show(on) {
+        open = on;
+        if (on) { place(); return; }
+        mic.classList.remove('on'); voiceBtn.classList.remove('on');
+        setVoiceMode(false); stopListening(); close();
+      }
+      window.addEventListener('resize', place);
+      setInterval(place, 500);
+
+      function say(msg, ms) {
+        hint.textContent = msg;
+        hint.classList.toggle('on', !!msg);
+        if (hintTimer) { clearTimeout(hintTimer); }
+        if (msg && ms) { hintTimer = setTimeout(function () { hint.classList.remove('on'); }, ms); }
+      }
+      function close() { panel.classList.remove('on'); text.value = ''; }
+
+      // ---- Listening ----
+      // The browser's recognizer stops at the first short pause, so it runs continuously and this page decides when
+      // you've finished: after PAUSE_MS of quiet once you've started talking (or 8 seconds if you never start).
+      // If the browser ends a session on its own mid-sentence, a new one starts and the words so far are kept.
+      var session = null, PAUSE_VOICE_MS = 2000, PAUSE_TYPED_MS = 4000, NO_SPEECH_MS = 8000;
+      function stopListening() { if (session) { session.cancel(); } }
+      function finishListening() { if (session) { session.finish(); } }
+      function startListening() {
+        if (session) { return; }
+        stopSpeaking();
+        var committed = '', current = '', done = false, cancelled = false, fatal = false, timer = null;
+        var me = session = {};
+        function full() { return (committed + ' ' + current).replace(/\s+/g, ' ').trim(); }
+        function arm(ms) { clearTimeout(timer); timer = setTimeout(me.finish, ms); }
+        me.finish = function () { done = true; clearTimeout(timer); try { rec.stop(); } catch (e) {} };
+        me.cancel = function () { done = true; cancelled = true; clearTimeout(timer); try { rec.abort(); } catch (e) {} };
+        function begin() {
+          rec = new Rec();
+          rec.lang = 'en-US';
+          rec.interimResults = true;
+          rec.continuous = true;
+          var finalText = '';
+          rec.onresult = function (e) {
+            var interim = '';
+            for (var i = e.resultIndex; i < e.results.length; i++) {
+              if (e.results[i].isFinal) { finalText += e.results[i][0].transcript + ' '; } else { interim += e.results[i][0].transcript; }
+            }
+            current = finalText + interim;
+            var t = full();
+            if (voiceMode) { say(t || 'Listening...'); } else { text.value = t; }
+            if (t) { arm(voiceMode ? PAUSE_VOICE_MS : PAUSE_TYPED_MS); }
+          };
+          rec.onerror = function (e) {
+            if (e.error === 'no-speech' || e.error === 'aborted') { return; }
+            fatal = true;
+            var msg = e.error === 'not-allowed' || e.error === 'service-not-allowed'
+              ? 'Microphone access was blocked. Allow it in the browser, or type in the chat.' : 'Voice input stopped (' + e.error + ').';
+            if (voiceMode) { say(msg, 4000); } else { status.textContent = msg; }
+          };
+          rec.onend = function () {
+            committed = full(); current = '';
+            if (!done && !fatal) { try { begin(); return; } catch (x) {} }
+            wrapUp();
+          };
+          rec.start();
+        }
+        function wrapUp() {
+          clearTimeout(timer);
+          if (session === me) { session = null; }
+          listening = false;
+          mic.classList.remove('listening');
+          mic.setAttribute('aria-label', 'Speak your message');
+          if (cancelled || fatal) { return; }
+          var said = committed.trim();
+          if (voiceMode) {
+            if (said) { say('You: ' + said, 2500); sendText(said); } else { say('I did not hear anything. Click the mic to try again.', 4000); }
+          } else if (text.value.trim()) {
+            status.textContent = 'Check the words, then send.'; text.focus();
+          } else {
+            status.textContent = 'I did not hear anything. Click the mic to try again.';
+          }
+        }
+        listening = true;
+        mic.classList.add('listening');
+        mic.setAttribute('aria-label', 'Stop listening');
+        if (voiceMode) { say('Listening... pause for a moment when you are done.'); }
+        else { status.textContent = 'Listening... click the mic again when you are done.'; text.value = ''; panel.classList.add('on'); place(); }
+        arm(NO_SPEECH_MS);
+        begin();
+      }
+
+      // ---- Sending ----
+      function sendText(msg) {
+        return embeddedservice_bootstrap.utilAPI.sendTextMessage(msg).then(function () { return true; }, function () {
+          say('Could not send. Type it in the chat instead.', 4000);
+          return false;
+        });
+      }
+      function sendReviewed() {
+        var msg = text.value.trim();
+        if (!msg) { return; }
+        stopListening();
+        sendText(msg).then(function (ok) { if (ok) { close(); } });
+      }
+
+      // ---- Speaking RamBot's replies ----
+      function pickVoice() {
+        if (!synth) { return null; }
+        var voices = synth.getVoices().filter(function (v) { return /^en(-|_)US/i.test(v.lang); });
+        var prefs = [/natural/i, /google us english/i, /samantha/i, /aria|jenny/i];
+        for (var i = 0; i < prefs.length; i++) {
+          for (var j = 0; j < voices.length; j++) { if (prefs[i].test(voices[j].name)) { return voices[j]; } }
+        }
+        return voices[0] || null;
+      }
+      if (synth) { chosenVoice = pickVoice(); synth.onvoiceschanged = function () { chosenVoice = pickVoice(); }; }
+
+      // Long, structured replies are written for reading. Out loud, RamBot gives the gist and leaves the details on
+      // screen: the opening, just the name of each list item, "the details are in the chat", then the follow-up question.
+      var LONG_WORDS = 60;
+      function sentences(t) { return t.split(/(?<=[.!?:])\s+(?=[A-Z0-9"'])/).filter(function (x) { return x.trim(); }); }
+      function itemTitle(line) {
+        var t = line.replace(/^\s*(\d+[.)]|[-*•])\s+/, '').replace(/[*_`]+/g, '');
+        t = t.split(/:\s|\s[-–—]\s|\.\s/)[0];
+        t = t.replace(/\s*\([^)]*\)/g, '').trim();
+        var words = t.split(/\s+/);
+        return words.length > 10 ? words.slice(0, 10).join(' ') : t;
+      }
+      function joinNames(names) {
+        if (names.length < 2) { return names.join(''); }
+        if (names.length === 2) { return names[0] + ' and ' + names[1]; }
+        return names.slice(0, -1).join(', ') + ', and ' + names[names.length - 1];
+      }
+      function spokenVersion(raw) {
+        var lines = raw.replace(/\r/g, '').split('\n');
+        var hasNumbered = lines.some(function (l) { return /^\s*\d+[.)]\s+/.test(l); });
+        var isItem = function (l) { return hasNumbered ? /^\s*\d+[.)]\s+/.test(l) : /^[-*•]\s+/.test(l); };
+        var isDetail = function (l) { return /^\s*[-*•]\s+/.test(l) || /^\s{2,}\S/.test(l); };
+        var before = [], after = [], items = [], seenList = false;
+        lines.forEach(function (l) {
+          if (!l.trim() || /^\s*Sources?:/i.test(l)) { return; }
+          if (isItem(l)) { seenList = true; items.push({ line: l, details: 0 }); return; }
+          if (seenList && (isDetail(l) || after.length === 0 && /\|/.test(l))) { if (items.length) { items[items.length - 1].details++; } return; }
+          (seenList ? after : before).push(l.trim());
+        });
+        if (items.length >= 2) {
+          // Short items (a date, a deadline) are the answer, so read them; long ones (a program write-up) by name only.
+          var parts = items.map(function (it) {
+            var compact = it.line.replace(/^\s*(\d+[.)]|[-*\u2022])\s+/, '').replace(/[*_`]+/g, '').replace(/\s*\([^)]*\)/g, '').replace(/\s*\[slot [^\]]*\]/gi, '').trim();
+            return !it.details && compact.split(/\s+/).length <= 12 ? compact.replace(/:\s+/, ', ').replace(/[.;]\s*$/, '') : itemTitle(it.line);
+          });
+          var shortened = parts.some(function (x, i) { return x !== items[i].line.replace(/^\s*(\d+[.)]|[-*\u2022])\s+/, '').replace(/[*_`]+/g, '').trim(); });
+          var rest = sentences(after.join(' '));
+          var questions = rest.filter(function (x) { return /\?\s*$/.test(x); });
+          var outro = questions.length ? questions[questions.length - 1] : (rest[0] || '');
+          return [before.join(' '), joinNames(parts) + '.', shortened ? 'The details are in the chat.' : '', outro].join(' ');
+        }
+        var all = sentences(lines.filter(function (l) { return l.trim() && !/^\s*Sources?:/i.test(l); }).join(' '));
+        if (all.join(' ').split(/\s+/).length <= LONG_WORDS) { return raw; }
+        var keep = all.slice(0, 2);
+        var last = all[all.length - 1];
+        var out = keep.join(' ') + ' There is more detail in the chat.';
+        if (all.length > 2 && /\?\s*$/.test(last)) { out += ' ' + last; }
+        return out;
+      }
+
+      // Turn a chat reply into something that sounds right: no markdown, links or source lines read out.
+      function forSpeech(t) {
+        return t.replace(/^\s*Sources?:.*$/gim, '')
+          .replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g, '$1')
+          .replace(/https?:\/\/\S+/g, 'the link in the chat')
+          .replace(/\[slot [^\]]*\]/gi, '')
+          .replace(/[*_#`>|]+/g, ' ')
+          .replace(/\bET\b/g, 'Eastern Time')
+          .replace(/\bA-(\d{4})\b/g, 'A $1')
+          .replace(/\s*\n+\s*/g, '. ')
+          .replace(/\.\s*\./g, '.')
+          .replace(/\s{2,}/g, ' ')
+          .trim();
+      }
+      function stopSpeaking() { if (synth && (synth.speaking || synth.pending)) { synth.cancel(); } setSpeaking(false); }
+      function setSpeaking(on) { speaking = on; mic.classList.toggle('speaking', on); }
+      function speak(t) {
+        var clean = forSpeech(spokenVersion(t));
+        if (!synth || !clean) { return; }
+        // Chrome cuts off long utterances, so read sentence by sentence.
+        var parts = clean.split(/(?<=[.!?])\s+/).filter(function (x) { return x.trim(); });
+        synth.cancel();
+        setSpeaking(true);
+        say('RamBot is speaking. Click the mic to interrupt.');
+        parts.forEach(function (part, i) {
+          var u = new SpeechSynthesisUtterance(part.trim());
+          if (chosenVoice) { u.voice = chosenVoice; }
+          u.lang = 'en-US';
+          u.rate = 1.05;
+          if (i === parts.length - 1) {
+            u.onend = function () {
+              setSpeaking(false);
+              say('', 0);
+              if (voiceMode && open) { startListening(); }
+            };
+          }
+          synth.speak(u);
+        });
+      }
+      function replyText(entry) {
+        try {
+          var p = JSON.parse(entry.entryPayload);
+          var m = p.abstractMessage || {};
+          if (m.staticContent && m.staticContent.text) { return m.staticContent.text; }
+          var c = m.choices;
+          if (c) {
+            var opts = (c.optionItems || []).map(function (o) { return o.titleItem && o.titleItem.title; }).filter(Boolean);
+            return (c.text || '') + (opts.length ? ' Options: ' + opts.join(', ') + '.' : '');
+          }
+        } catch (e) {}
+        return '';
+      }
+      window.addEventListener('onEmbeddedMessageSent', function (e) {
+        var d = e.detail || {};
+        var entry = d.conversationEntry || (d.eventDetails && d.eventDetails.conversationEntry);
+        if (!voiceMode || !entry || entry.entryType !== 'Message' || !entry.sender) { return; }
+        if (entry.sender.role === 'EndUser' || spoken[entry.identifier]) { return; }
+        if ((entry.clientTimestamp || entry.transcriptedTimestamp || Date.now()) < voiceStartedAt) { return; }
+        spoken[entry.identifier] = true;
+        stopListening();
+        speak(replyText(entry));
+      });
+
+      // ---- Controls ----
+      function setVoiceMode(on) {
+        voiceMode = on && !!synth;
+        voiceBtn.setAttribute('aria-pressed', String(voiceMode));
+        voiceBtn.setAttribute('aria-label', 'Voice conversation: ' + (voiceMode ? 'on' : 'off'));
+        if (voiceMode) {
+          voiceStartedAt = Date.now();
+          close();
+          say('Voice conversation on. Ask your question; RamBot will answer out loud.', 3500);
+          startListening();
+        } else {
+          stopSpeaking(); stopListening(); say('', 0);
+        }
+      }
+      voiceBtn.addEventListener('click', function () { setVoiceMode(!voiceMode); });
+      mic.addEventListener('click', function () {
+        if (speaking) { stopSpeaking(); startListening(); return; }
+        if (listening) { finishListening(); return; }
+        startListening();
+      });
+      document.getElementById('rb-send').addEventListener('click', sendReviewed);
+      document.getElementById('rb-cancel').addEventListener('click', function () { stopListening(); close(); });
+      text.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendReviewed(); } });
+
+      // The send API needs an open conversation, so the buttons appear only while one is open.
+      window.addEventListener('onEmbeddedMessagingConversationOpened', function () { show(true); });
+      window.addEventListener('onEmbeddedMessagingWindowMaximized', function () { show(true); });
+      window.addEventListener('onEmbeddedMessagingWindowMinimized', function () { show(false); });
+    })();
+  //]]>
+  </script>
   <script type='text/javascript'>
     function initEmbeddedMessaging() {
       try {

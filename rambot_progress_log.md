@@ -785,3 +785,45 @@ I read each of the 5 failures against the traces and the org's data:
   - Offline: briefly took your user out of the Admissions Advisors queue: "No advisor is available for live chat right now. Advising hours are Monday to Friday, 9:00 AM to 5:00 PM Eastern Time", four open times, then the confirmation step for Friday 1 PM. Queue membership restored straight after.
 - **Not yet checked in the live web chat.** Holidays aren't modelled, and advisors see booked calls on the Lead and appointment records, not a calendar.
 - **Publish note:** an Integer action input must be declared `object` with `lightning__integerType` in Agent Script; `number` validates locally but fails at publish.
+
+**Voice input (mic button in web chat).**
+- **Ask:** let students speak to RamBot in the web chat; no phone calls for now.
+- **Choice:** Agentforce Voice needs a voice licence the dev org doesn't have, so this is a browser layer on the demo page (`RamBotChatTest`). The agent and its actions are unchanged.
+- **How it works:** a mic button appears beside the chat window once a conversation is open (hidden when the chat is minimized, and in browsers without speech recognition such as Firefox). Clicking it starts the browser's speech recognition and shows the words live in a small box. The student can fix them (useful for emails and application numbers), then Send or Enter passes the text to `embeddedservice_bootstrap.utilAPI.sendTextMessage`, the Enhanced Chat API. A page note says the browser's speech service does the transcription and RamBot only receives text.
+- **Checked:** the mic shows after the chat opens. A transcript sent through the box ("When is the next info session?") reached RamBot, which answered with the November 18 virtual event. Placed beside the chat window at desktop width, and above the input on narrow screens.
+- **Not checked:** real speech, since the in-app browser has no microphone. Test it in Chrome on the demo page and allow the mic.
+- **Moved into the message box:** you asked for the mic inside "Type your message". The box is inside Salesforce's chat iframe on another domain, and Enhanced Chat has no documented way to customise the message box, so the page places a small mic over the box, just left of the send arrow, and re-aligns it with the iframe as it moves or resizes. Checked at narrow and desktop widths, with and without text in the box. The review box opens just above the message box. Spoken words go to the review box, not into the real input, because the page can't write into the iframe.
+- **Fix on the way:** the in-app browser had an expired chat session token stored from earlier tests (401 "Unauthenticated", spinner). Clearing the page's `00Dbm000017ak5Y_WEB_STORAGE` key fixed it.
+
+**Voice to voice in web chat.**
+- **Ask:** not just speech to text; a full spoken conversation.
+- **How replies are heard:** RamBot's replies live inside Salesforce's chat iframe, but the chat dispatches a documented host event, `onEmbeddedMessageSent`, for every message, including the agent's (sender role `Chatbot`, `Agent` for a human advisor), with the full text in the entry payload. The page listens for it. A screen-reader announcement ("RamBot said ...") also reaches the page, but the event is the cleaner source.
+- **What I built (demo page only, agent unchanged):**
+  - A speaker button next to the mic in the message box turns on voice conversation. Speech is sent automatically, the reply is read aloud with the browser's speech synthesis, then the mic listens again. Clicking the mic while RamBot talks interrupts it. Turning the mode off stops both.
+  - Replies are cleaned for speech: source lines, markdown, links ("the link in the chat"), slot codes removed; "ET" read as "Eastern Time"; application numbers spaced. Read sentence by sentence, because Chrome cuts off long utterances. Picks a natural US English voice when one exists (Samantha in the test).
+  - Only messages that arrive after voice mode is turned on are read, so history isn't replayed. Choice-list replies read their options.
+  - The mic button alone still works as before: speak, check, send.
+- **Checked:** both buttons show in the box. With voice mode on, "What does the part-time MSBA cost?" was read out as five sentences ($74,914, 30 credits, 5 terms...), and "Is the GMAT required for the MS in Finance?" as three. The speech cleanup was checked on a sample reply with markdown, a source line, links, a slot code and an application number.
+- **Not checked:** real speech in and the auto-listen loop, because the in-app browser blocks the microphone. Try it in Chrome. Use headphones or keep the volume moderate; the mic only reopens after RamBot finishes speaking, so it shouldn't hear itself.
+- **Also found:** a chat left idle for a while shows "Not sent" on new messages; the next message after the session resumes goes through.
+
+**Crisis box removed from the demo page.** At your request, the 988 / 911 box is gone from RamBotChatTest. The agent's own crisis rule (v17) is unchanged, but the platform guard still answers self-harm messages with a generic "Sorry, I can't assist with that", so the page box was the only crisis signal that didn't depend on the agent. The README now lists page crisis resources as a production step rather than something the demo has.
+
+**Voice: stop cutting students off mid-sentence.**
+- **Problem (your test in Chrome):** listening closed while you were still talking. The browser's recognizer, in single-phrase mode, ends at the first short pause.
+- **Fix:** the recognizer now runs continuously and the page decides when you've finished: 2 seconds of quiet after you start talking in voice conversation, 4 seconds with the mic alone, or 8 seconds if you never start. Clicking the mic still ends it straight away. If the browser ends a session on its own mid-sentence, a new one starts and the words so far are kept.
+- **Checked** with a simulated recognizer in the in-app browser (no mic there): words, a 1.2-second pause, the browser ending on its own, more words. Listening carried on through the pause and the restart, stopped 2 seconds after the last words, and sent "What does the part-time MSBA cost per credit" as one message. Not yet re-checked with a real voice.
+
+**Voice: speak the gist, not the whole reply.**
+- **Problem (your test):** a program recommendation (three programs, each with why it fits, key courses, credits, length and deadlines) was read out word for word. Fine on screen, too long to listen to.
+- **Fix (demo page, agent unchanged):** before a reply is read, long structured answers become a spoken version:
+  - the opening line
+  - just the name of each list item, abbreviations in brackets dropped
+  - "The details are in the chat."
+  - RamBot's follow-up question
+  - Short list items whose content is the answer (deadlines, call times) are read in full, minus anything in brackets. Long replies without a list are cut to two sentences, "There is more detail in the chat.", and the closing question. Short replies are read as they are.
+- **Checked:**
+  - Node, with your pasted reply (nested bullets) and the captured one (inline items): each about 300 words down to 80. Deadlines list: dates read. Short GMAT answer: unchanged.
+  - Live chat with voice mode on: a clarifying question was read in full; then a 131-word recommendation was spoken in 49 words: the intro, "MS in Information Technology and Full-time MBA", "The details are in the chat", and the follow-up question.
+- **Production note:** the better fix is in the agent. On a voice channel, RamBot would get a flag (for example a session variable) and an instruction to answer in two or three spoken sentences. This web chat page can't pass that flag to the agent mid-conversation, so the page shortens replies instead.
+

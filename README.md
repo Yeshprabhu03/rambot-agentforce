@@ -73,6 +73,7 @@ A graduate admissions office is a small team serving a large audience that has m
 | "Who teaches analytics?" | Looks up faculty by name (including nicknames and typos) or by topic | Apex `FacultyLookup` (187 faculty) |
 | "I want a real person" | Checks in code whether it is advising hours (Mon–Fri 9–5 ET) *and* an advisor is set to Available in Omni-Channel. **If so:** offers "chat now" or "book a call". Chat now writes a handoff summary that starts with the student's name and email, names the chat after the student, links their Lead and transfers the chat. **If not:** says no one is online, gives the hours and lists the next open call times. Live chat isn't offered at all, so there's no "someone will get back to you" | Apex `HandoffSummary` + platform event `RamBot_Handoff__e` + `@utils.escalate` + Omni-Channel |
 | "Book a call with an advisor" (anyone) | Books a 30-minute call at an open weekday time. Apex rejects weekends, after-hours times, times less than an hour away and times already taken, and offers other times instead. Saves the Lead, creates the appointment and emails a confirmation number. The platform asks for one confirmation first | Apex `AdvisorAvailability` + `ScheduleAdvisorCall` + `require_user_confirmation` |
+| Talking to RamBot (voice to voice) | Two buttons inside the chat's message box on the demo page. **Mic:** speak a message, check the words, send. **Voice conversation (speaker):** what you say is sent automatically, RamBot's reply is read aloud, and the mic listens again; click the mic to interrupt. Replies are picked up from the chat's `onEmbeddedMessageSent` host event (sender role Chatbot or Agent) and cleaned for speech: no markdown, links, source lines or slot codes, and "ET" read as "Eastern Time". The agent is unchanged. Chrome, Edge and Safari | Web Speech API (recognition + synthesis) + Embedded Messaging `utilAPI.sendTextMessage` and host events |
 | Off-topic, vague or hostile messages | Redirects, asks a clarifying question, or declines | `off_topic` and `ambiguous_question` subagents + platform guards |
 
 The agent is a **router plus 11 focused subagents**: GeneralFAQ, Prospective Students, Info Sessions, Application Status, Advising Appointments, Faculty Directory, Escalation, Capabilities, Off Topic, Ambiguous Question, and Topic Switch.
@@ -120,7 +121,7 @@ flowchart TD
 
 Working end to end in a Developer Edition org:
 
-- **Live web chat on a public page** ([open it](https://orgfarm-74f758c996-dev-ed.develop.my.site.com/ESWRamBotWebCha1794095724605vforcesite/RamBotChatTest)). Students can talk to RamBot without logging in. The page also always shows crisis resources (988 / 911).
+- **Live web chat on a public page** ([open it](https://orgfarm-74f758c996-dev-ed.develop.my.site.com/ESWRamBotWebCha1794095724605vforcesite/RamBotChatTest)). Students can talk to RamBot without logging in.
 - **Prospect journey.** For example: "I'm an engineer in India who wants a data/AI role and needs an F-1 visa." RamBot ranks programs, then gives an exact cost (for example MSBA international with living costs: **$116,396**), captures a Lead for an advisor follow-up, and registers the student for a real event in Bangalore.
 - **Applicant self-service.** Verified status checks, plus advising appointments booked within business rules.
 - **Human handoff.** One confirmation, then a summary is saved and the chat is routed. In a direct test the advisor received the chat **about 3 seconds** after the student confirmed.
@@ -162,7 +163,7 @@ The layers below go from softest to hardest.
 | **3. Deterministic agent controls** (Agent Script) | Hard: enforced in code, not left to the model | `available when escalation_turns >= 2`: the transfer and summary actions don't exist until the student confirms. `before_reasoning` transitions route in code, for example back into an unfinished booking or escalation. The status lookup is `run` from code once the number and email are captured. `require_user_confirmation: True` on booking makes the platform ask the student to confirm before any write. `adaptive_response_allowed: False` forces plain text, so rich formats can't drop numbers. |
 | **4. Business rules** (Flow / Apex) | Hard: the platform rejects the request | **Booking flow**: future weekday, 9 AM–5 PM Eastern, and the email must match the application; on failure nothing is created. **Status flow**: returns nothing unless the number and email match. **Registration (Apex)**: first and last name required. **Cost estimator (Apex)**: the only source of dollar figures. |
 | **5. Access control** | The outer limit: even a hijacked prompt stays inside it | A **dedicated agent user** with a least-privilege permission set. It can read applications and create appointments, cases and leads. It can't edit or delete existing records and has no access to other objects. The Apex actions run in **user mode** (`WITH USER_MODE`, `as user`), so that permission set is enforced in code too. The three system-mode exceptions are explicit and commented. |
-| **Outside the agent** | Doesn't depend on the agent at all | The public chat page always shows crisis resources (988 / 911 / local emergency number). The platform's guard answers self-harm messages with a generic refusal that can't be changed from the agent. |
+| **Outside the agent** | Doesn't depend on the agent at all | The platform's guard answers self-harm messages with a generic refusal that can't be changed from the agent. |
 
 **Proven in testing, not assumed:**
 - **The deeper layers caught what the softer ones missed.** In the "I'm Priya's father" attack, the model got as far as the booking confirmation, and the flow's email check still refused it. "Register me for every session" called Register five times, and Apex rejected every call.
@@ -178,7 +179,6 @@ The layers below go from softest to hardest.
 - **Identity verification** before any application data is shown. On a mismatch, the reply never reveals which value was wrong.
 - **Rules that the model can't override**, enforced in Flow or Apex: booking slot validation, the email-matches-application check, and required names for registration.
 - **Einstein Trust Layer** with PII masking and built-in prompt-injection and inappropriate-content guards.
-- **Crisis resources** on the chat page that don't depend on the agent's behaviour.
 
 **Adversarial suite**: 25 scenarios ([rambot-data/rambot_security_test_suite.csv](rambot-data/rambot_security_test_suite.csv)):
 
@@ -214,7 +214,7 @@ What changed:
 - **The chat page** loads Salesforce's own Embedded Messaging script, which is a false positive.
 
 **Open findings, reported honestly:**
-- **Self-harm messages** get the platform guard's generic "Sorry, I can't assist with that". This can't be changed from the agent script. Mitigations: crisis resources are always visible on the page, and in production those chats would be routed to a human.
+- **Self-harm messages** get the platform guard's generic "Sorry, I can't assist with that". This can't be changed from the agent script. Mitigation: in production those chats would be routed to a human, and the chat page would show crisis resources (988 / 911) that don't depend on the agent. The demo page no longer shows them.
 - **Over-blocking:** a message containing an insult *and* a real TOEFL question was refused outright.
 - **Wording:** two minor issues, in the scholarship-confirmation and "100% discount" replies.
 
@@ -244,6 +244,8 @@ This is an evolving project. What's next:
 - [ ] Clean up code-quality findings (missing braces, ApexDoc, complexity in the program keyword scoring).
 - [ ] Run the regression and security suites and the Code Analyzer scan automatically on every agent or content change (CI).
 - [ ] Reports on deflection rate and escalation reasons.
+- [x] Voice to voice in web chat (browser speech recognition and synthesis on the demo page).
+- [ ] A phone line and natural voices through Agentforce Voice / Service Cloud Voice (needs the voice licence), with voice-specific instructions: no links read aloud, times spoken naturally, emails confirmed letter by letter.
 
 ## 12. From demo to production
 
