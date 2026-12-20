@@ -59,16 +59,6 @@ RamBot (Agentforce Service Agent)
 | 11 | Old org hit its 5 MB storage limit; exported everything, moved to a new org with the Salesforce CLI, v14 code guards applied and tested |
 | After the move | 25-scenario security suite, agent Apex in user mode, advisor availability and call booking (v22), voice in web chat |
 
----|---|
-| Oct 19, 2026 | Phase 1: new Agentforce org, data model, flows, first agent, knowledge library, Testing Center suite (run 1) |
-| Oct 21 & 28, 2026 | Test run 2, retesting with the 8 sample students |
-| Nov 3, 2026 | Phase 2: security review, stress tests, permission fixes, booking rules in Flow. Phase 3: faculty directory. Saved as v3 |
-| Nov 5, 2026 | Phase 4: v3 activated, connected to Service Cloud web chat |
-| Nov 5–6, 2026 | Phase 5: live handoff to a human (v4), single-confirmation fix (v5) |
-| Nov 6, 2026 | Phase 6: 2026–27 tuition refresh. Phase 7: advisor workspace. Phase 8: agent-written handoff summary (v6). Phase 9: prospective-student funnel (v7–v9), live web chat test |
-| Nov 7, 2026 | v10–v12 (existing applicants, masked-email status fix, part-time cost, ROI). Phase 10: 42-case regression suite in Testing Center; v13 fixes invented events |
-| Nov 7, 2026 | Phase 11: old org hit its 5 MB storage limit; exported everything, moved to a new org with the Salesforce CLI, v14 code guards applied and tested |
-
 ---
 
 ## 4. Phase 1: Data model, flows and the first agent
