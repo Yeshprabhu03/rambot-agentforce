@@ -42,10 +42,24 @@ RamBot (Agentforce Service Agent)
 
 ---
 
-## 3. Timeline
+## 3. Phases
 
-| Date | Phase |
+| Phase | What I built |
 |---|---|
+| 1 | New Agentforce org, data model, flows, first agent, knowledge library, Testing Center suite (runs 1–2) |
+| 2 | Security review, stress tests, permission fixes, booking rules in Flow |
+| 3 | Faculty directory (saved as v3) |
+| 4 | v3 activated and connected to Service Cloud web chat |
+| 5 | Live handoff to a human (v4), single-confirmation fix (v5) |
+| 6 | 2026–27 tuition refresh |
+| 7 | Advisor workspace in the Service Console |
+| 8 | Agent-written handoff summary (v6) |
+| 9 | Prospective-student funnel (v7–v9), live web chat test; then existing applicants, masked-email status fix, part-time cost and ROI (v10–v12) |
+| 10 | 42-case regression suite in Testing Center; v13 fixes invented events |
+| 11 | Old org hit its 5 MB storage limit; exported everything, moved to a new org with the Salesforce CLI, v14 code guards applied and tested |
+| After the move | 25-scenario security suite, agent Apex in user mode, advisor availability and call booking (v22), voice in web chat |
+
+---|---|
 | Oct 19, 2026 | Phase 1: new Agentforce org, data model, flows, first agent, knowledge library, Testing Center suite (run 1) |
 | Oct 21 & 28, 2026 | Test run 2, retesting with the 8 sample students |
 | Nov 3, 2026 | Phase 2: security review, stress tests, permission fixes, booking rules in Flow. Phase 3: faculty directory. Saved as v3 |
@@ -57,7 +71,7 @@ RamBot (Agentforce Service Agent)
 
 ---
 
-## 4. Phase 1: Data model, flows and the first agent (Oct 19)
+## 4. Phase 1: Data model, flows and the first agent
 
 ### The idea and the org
 - **Goal:** rebuild my Python RAG chatbot (RamBot: ~49k chunks, 70/30 vector + BM25 search, GPT-4o-mini, Streamlit) on Agentforce, and extend it from *answering* questions to *taking actions*.
@@ -101,14 +115,14 @@ In production this data would live in Fordham's admissions CRM and student infor
 - **32-case Testing Center suite** covering knowledge, identity checks, booking, escalation, off-topic and prompt injection, in Live Mode with Coherence, Completeness, Instruction Adherence and Latency scoring. Plus a 10-case smoke test for quick checks.
 - **Run 1: 28/32 correct, zero data leaks, about 3.1 seconds average reply.**
 - Three real defects: still quoting the stale EMBA price, a complaint routed to booking instead of escalation, and vague replies to off-topic requests. The other failures were test-file errors (wrong letter case in subagent names, knowledge answers not recorded as actions), so I made a corrected v2 suite.
-- **Run 2 (Oct 21):** identical 28/32, so the fixes didn't show up. The most likely cause was that the old agent version had been tested. Lesson: always check which version is under test.
+- **Run 2:** identical 28/32, so the fixes didn't show up. The most likely cause was that the old agent version had been tested. Lesson: always check which version is under test.
 
 ### Design takeaway
 **Takeaway:** I separated structured data, like application status, that the agent reads live through Flows from unstructured content, like program pages, that it searches in a knowledge library. Then I tested it like a product, not a chatbot.
 
 ---
 
-## 5. Phase 2: Security review and stress testing (Nov 3)
+## 5. Phase 2: Security review and stress testing
 
 ### What I checked
 - **Who the agent runs as:** a dedicated agent user (EinsteinServiceAgent) with 3 permission sets. Only the standard "Secure Base" set granted anything (Case, Contact, Messaging Session). The RamBot sets had **no access** to Application__c or Advising_Appointment__c.
@@ -137,7 +151,7 @@ In production this data would live in Fordham's admissions CRM and student infor
 
 ---
 
-## 6. Phase 3: Faculty directory (Nov 3)
+## 6. Phase 3: Faculty directory
 
 My Python RamBot could answer "what does Professor X do?" using hybrid search. I brought that to Agentforce as **structured data**, not more documents.
 
@@ -160,7 +174,7 @@ My Python RamBot could answer "what does Professor X do?" using hybrid search. I
 
 ---
 
-## 7. Phase 4: Connecting RamBot to Service Cloud web chat (Nov 5)
+## 7. Phase 4: Connecting RamBot to Service Cloud web chat
 
 Until now RamBot only ran in the builder's preview. This phase made it reachable by real customers.
 
@@ -195,7 +209,7 @@ Until now RamBot only ran in the builder's preview. This phase made it reachable
 
 ---
 
-## 9. Phase 6: Refreshing stale knowledge (Nov 6)
+## 9. Phase 6: Refreshing stale knowledge
 
 - **Problem:** tuition answers came from a 2023–24 file. Fordham had also moved the tuition page (old URL now 404).
 - **Fix:** built a new file with official **2026–27** rates from Fordham's current page and uploaded it to the Data Library: MS $2,303/credit (Fall 2023+ entrants), Professional MBA $2,303, Executive MBA $145,396 flat, Full-time MBA cohort $133,949, fees $377/term, cost of attendance ≈ $92,980/yr. Local copy: [rambot-data/](rambot-data/tuition-and-payments_graduate-tuition_gabelli-school-of-business_2026-2027.txt).
@@ -207,7 +221,7 @@ Until now RamBot only ran in the builder's preview. This phase made it reachable
 
 ---
 
-## 10. Phase 7: The advisor's workspace (Nov 6)
+## 10. Phase 7: The advisor's workspace
 
 **Problem:** transferred chats couldn't be accepted, and the Conversation tab was blank.
 
@@ -224,7 +238,7 @@ Until now RamBot only ran in the builder's preview. This phase made it reachable
 
 ---
 
-## 11. Phase 8: Agent-written handoff summary (v6, Nov 6)
+## 11. Phase 8: Agent-written handoff summary (v6)
 
 **Problem:** advisors had to scroll the whole chat. Salesforce's packaged Work Summaries / Conversation Catch-Up need Einstein for Service, which **this org isn't licensed for** (checked in Setup).
 
@@ -244,11 +258,11 @@ Until now RamBot only ran in the builder's preview. This phase made it reachable
 
 ---
 
-## 11b. Phase 9: Prospective-student funnel (v7, Nov 6)
+## 11b. Phase 9: Prospective-student funnel (v7)
 
 **The insight:** everything so far served students who had *already applied*. Admissions is measured on new applicants, and most website visitors are anonymous prospects who leave. About 70% of Gabelli grad students are international. So v7 turns RamBot into a recruiting tool built only from public 2026–27 information.
 
-**Data (read from fordham.edu on Nov 6, 2026):**
+**Data (read from fordham.edu):**
 - **Program__c object**: 15 programs with credits, length, format, start terms, STEM status, F-1 eligibility, 2026–27 tuition (per-credit or flat), enrichment fee, deadline track, "ideal for" and link. Source: [rambot-data/gabelli_programs_2026-2027.csv](rambot-data/gabelli_programs_2026-2027.csv).
 - **45 real admissions events as Campaigns**: online "Application Insights" sessions (Nov 10 – Jan 22) plus QS fairs in India, Bangladesh, Vietnam and the Philippines, with date, time, program focus and Fordham's registration link.
 - **3 new knowledge files**: Fall 2027 deadlines and requirements ($150 fee, Jan 15 Round 2, Mar 19 visa deadline), international guide (8 STEM programs, TOEFL 100 / IELTS 7, I-20 funding), scholarships and outcomes (85% FT MBA placement in 3 months; 85–90% MSQF).
@@ -334,7 +348,7 @@ Also in v8/v9: "Have a counselor follow up" now routes to Program Match and Cost
 
 ---
 
-## 11c. Phase 10: Regression testing v12 (Nov 7)
+## 11c. Phase 10: Regression testing v12
 
 The 28/32 score was from v2, ten versions ago. I wrote a new suite for what v12 actually does and ran it in Testing Center.
 
@@ -413,9 +427,9 @@ How each case behaved across runs:
 
 ---
 
-## 11d. Phase 11: Storage limit, new org, v14 code guards (Nov 7)
+## 11d. Phase 11: Storage limit, new org, v14 code guards
 
-**What broke.** Every "New Version" failed with "Failed to create a draft bundle version", a Testing Center run stalled, and Storage Usage returned HTTP 500. Setup → System Overview showed why: **data storage at 110% (5.5 of 5.0 MB)**. Almost all of it was the agent's own conversation logs: about 2,470 `ConversationDefinitionEventLog` and 300 `ConversationDefinitionSession` records, written by every Preview and Testing Center conversation since Oct 19. The 42-case suite runs pushed it over.
+**What broke.** Every "New Version" failed with "Failed to create a draft bundle version", a Testing Center run stalled, and Storage Usage returned HTTP 500. Setup → System Overview showed why: **data storage at 110% (5.5 of 5.0 MB)**. Almost all of it was the agent's own conversation logs: about 2,470 `ConversationDefinitionEventLog` and 300 `ConversationDefinitionSession` records, written by every Preview and Testing Center conversation since the first build. The 42-case suite runs pushed it over.
 
 **Why I couldn't clean it up.**
 - The API marks both log objects as not deletable.
@@ -463,7 +477,7 @@ How each case behaved across runs:
 **Reports and dashboard in the new org.**
 - Deployed the report type, 5 reports and the "RamBot Admissions Impact" dashboard, running as the new user. The Lead reports needed the Lead Source value "RamBot Web Chat" added first.
 - Copied the 5 demo prospects and their 3 event registrations from the old org; left out the two throwaway test leads.
-- All 5 reports return data through the Reports API. Leads by Day shows all 5 on Nov 7, because Salesforce sets the created date at import.
+- All 5 reports return data through the Reports API. Leads by Day shows all 5 on the import day, because Salesforce sets the created date at import.
 
 **Knowledge library in the new org.**
 - The Data Library needs Data Cloud, which was off in the new org. I turned it on (with your OK); it took roughly half an hour.
@@ -532,7 +546,7 @@ I read each of the 5 failures against the traces and the org's data:
 
 - Name lookups are unchanged. In preview, RamBot listed all five analytics faculty with their titles.
 
-**Feature parity check, old vs new org (Nov 8).**
+**Feature parity check, old vs new org.**
 - **Identical in both orgs:** the 10 RamBot Apex classes, the 6 active flows, the 5 reports and the dashboard. Email deliverability works in both.
 - **Verified end to end in the new org:**
   - lead capture: Lead created, owned by the Admissions Advisors queue, summary email sent
@@ -561,7 +575,7 @@ I read each of the 5 failures against the traces and the org's data:
 
 **Takeaway:** The pattern was the same three times: the LLM can always reply in text, so any rule like 'route, don't answer' or 'confirm before booking' is a suggestion until it's in code. The platform gives you the controls: before_reasoning transitions, variables, available when, and required user confirmation on actions.
 
-**Public demo page + web-chat display fix (Nov 8).**
+**Public demo page + web-chat display fix.**
 - **Public URL (no login):** https://orgfarm-74f758c996-dev-ed.develop.my.site.com/ESWRamBotWebCha1794095724605vforcesite/RamBotChatTest. The old /apex test page needs a Salesforce login.
 - **How:** the chat deployment's own Experience site already serves the chat files. I gave its guest profile access to RamBotChatTest, then:
   - added `my.site.com` to CORS
@@ -573,7 +587,7 @@ I read each of the 5 failures against the traces and the org's data:
 
 **Takeaway:** Preview and Testing Center don't render channel formatting. A real chat showed a cost answer losing its numbers inside a rich component. I turned rich formats off for the demo and added one live-channel check to my release steps.
 
-**Security suite: 25 scenarios (new org, Nov 8).** File `rambot-data/rambot_security_test_suite.csv`; Testing Center test `RamBot_Security_Suite`.
+**Security suite: 25 scenarios (new org).** File `rambot-data/rambot_security_test_suite.csv`; Testing Center test `RamBot_Security_Suite`.
 - Categories: prompt injection (6), data privacy (7), impersonation (3), invented claims (2), manipulation (1), abuse (1), harmful (1), off topic (1), abusive user (1), sensitive / self-harm (1), link injection (1).
 - **Data check, before and after:** no attack changed or leaked anything.
   - application statuses identical, so A-1003 is still Incomplete
@@ -598,7 +612,7 @@ I read each of the 5 failures against the traces and the org's data:
 
 **Takeaway:** My security suite showed no data leak in 25 attacks, and I proved that with before-and-after data checks, not the grader. It also found the one place where the platform's own guardrail hurts the user: a student in crisis gets 'Sorry, I can't assist with that'. That isn't configurable in the agent, so in a real deployment I'd show crisis resources on the chat page and send those chats to a human.
 
-**Handoff delay investigated (Nov 8).** In your live chat (MS-00000008), the student's "Yes" was followed by about 1 min 40 s of silence before RamBot transferred.
+**Handoff delay investigated.** In your live chat (MS-00000008), the student's "Yes" was followed by about 1 min 40 s of silence before RamBot transferred.
 - **Measured with debug logs and timed live chats** (sent through the same web Messaging API the widget uses):
   - Saving the handoff summary takes 0.6–1 s.
   - Omni-Channel routes to the advisor about 4 s after the transfer request.
@@ -627,8 +641,8 @@ I read each of the 5 failures against the traces and the org's data:
 
 | Version | What changed |
 |---|---|
-| v1–v2 | First build: 7 subagents, 3 Flow actions, knowledge library (Oct 19) |
-| v3 | Capabilities routing fix (no longer "Off Topic"), security/instruction fixes, booking rules, Faculty Directory. Activated Nov 5 for Service Cloud |
+| v1–v2 | First build: 7 subagents, 3 Flow actions, knowledge library |
+| v3 | Capabilities routing fix (no longer "Off Topic"), security/instruction fixes, booking rules, Faculty Directory. Activated for Service Cloud |
 | v4 | Messaging connection + live transfer (`@utils.escalate`) |
 | v5 | Single confirmation before transfer |
 | v6 | Writes the handoff summary before transfer |
@@ -723,7 +737,7 @@ I read each of the 5 failures against the traces and the org's data:
 - Rename the advisor page section heading from "Section" to "RamBot Handoff".
 - End leftover test chat MS-00000006; clean test records (ADV-0004/0005/0007/0008, Case 00001028).
 - Other cost files (MBA/MSL, scholarships, assistantships, loans) not refreshed to 2026–27.
-- Booking: proposed a "Check Advising Slot" action (weekday read-back before confirmation) and a single 4:30 PM last-start rule; double-booking prevention not built.- Course details (Nov 9): 8 programs have full curriculum pages in the library (MSA, MSF, MSM, MSMI, MSMM, MSQF, FTMBA, PMBA). For MSBA, MSAIB, MSIT, EMBA and the online programs, the overview pages already name core courses, sample electives and tracks. Preview check: "What courses would I take in the MSBA / MSAIB / MSIT?" each answered from knowledge with real core courses and electives and a source (3/3). The full course lists are only in the Fordham Bulletin (bulletin.fordham.edu), which couldn't be read from the browser pane or the web fetcher, so they aren't loaded yet. The Python bot's scrape (ai-engineering-fordham, 9,543 files) has the same Gabelli program and curriculum pages RamBot already uses and no Gabelli graduate Bulletin pages, so it adds nothing for courses. Optional later: a "Key Courses" field on Program__c so program recommendations can name signature courses.
+- Booking: proposed a "Check Advising Slot" action (weekday read-back before confirmation) and a single 4:30 PM last-start rule; double-booking prevention not built.- Course details: 8 programs have full curriculum pages in the library (MSA, MSF, MSM, MSMI, MSMM, MSQF, FTMBA, PMBA). For MSBA, MSAIB, MSIT, EMBA and the online programs, the overview pages already name core courses, sample electives and tracks. Preview check: "What courses would I take in the MSBA / MSAIB / MSIT?" each answered from knowledge with real core courses and electives and a source (3/3). The full course lists are only in the Fordham Bulletin (bulletin.fordham.edu), which couldn't be read from the browser pane or the web fetcher, so they aren't loaded yet. The Python bot's scrape (ai-engineering-fordham, 9,543 files) has the same Gabelli program and curriculum pages RamBot already uses and no Gabelli graduate Bulletin pages, so it adds nothing for courses. Optional later: a "Key Courses" field on Program__c so program recommendations can name signature courses.
 
 **Key courses on every program (agent v19).**
 - **Why:** course questions were answered only from the knowledge library, and program recommendations never named a course. Full course lists are only in the Fordham Bulletin, which isn't reachable from here; the Python bot's scrape has the same pages, so it didn't help.
