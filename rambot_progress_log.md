@@ -2,13 +2,13 @@
 
 How I built RamBot, an AI admissions assistant for Fordham's Gabelli School of Business graduate admissions, from an empty Salesforce Developer Edition org to a live web chat with a handoff to a human advisor.
 
-Each phase gives **what I built**, **why**, and **how to say it in an interview**.
+Each phase gives **what I built**, **why**, and **what I learned**.
 
 ---
 
-## 1. The story in 30 seconds
+## 1. Summary
 
-> "Gabelli graduate admissions is a small team answering the same questions all year: program details, 'where's my application?', 'can I talk to someone?'. I built RamBot on Agentforce. It answers program and tuition questions from a knowledge library, looks up a student's real application record after an identity check, books advising appointments with business rules enforced in a Flow, looks up faculty, and hands the live chat to a human advisor in the Service Console, along with a summary the agent writes so the advisor doesn't have to read the whole chat to get context."
+> Gabelli graduate admissions is a small team answering the same questions all year: program details, 'where's my application?', 'can I talk to someone?'. I built RamBot on Agentforce. It answers program and tuition questions from a knowledge library, looks up a student's real application record after an identity check, books advising appointments with business rules enforced in a Flow, looks up faculty, and hands the live chat to a human advisor in the Service Console, along with a summary the agent writes so the advisor doesn't have to read the whole chat to get context.
 
 **Customer pain:** repeat questions spike around deadlines, and staff spend that time on repeat questions instead of advising.
 **Goal:** answer repeat questions instantly, take simple actions on real data, and hand off to a person when it matters.
@@ -47,7 +47,7 @@ RamBot (Agentforce Service Agent)
 | Date | Phase |
 |---|---|
 | Oct 19, 2026 | Phase 1: new Agentforce org, data model, flows, first agent, knowledge library, Testing Center suite (run 1) |
-| Oct 21 & 28, 2026 | Test run 2, interview prep, retesting with the 8 sample students |
+| Oct 21 & 28, 2026 | Test run 2, retesting with the 8 sample students |
 | Nov 3, 2026 | Phase 2: security review, stress tests, permission fixes, booking rules in Flow. Phase 3: faculty directory. Saved as v3 |
 | Nov 5, 2026 | Phase 4: v3 activated, connected to Service Cloud web chat |
 | Nov 5–6, 2026 | Phase 5: live handoff to a human (v4), single-confirmation fix (v5) |
@@ -62,7 +62,7 @@ RamBot (Agentforce Service Agent)
 ### The idea and the org
 - **Goal:** rebuild my Python RAG chatbot (RamBot: ~49k chunks, 70/30 vector + BM25 search, GPT-4o-mini, Streamlit) on Agentforce, and extend it from *answering* questions to *taking actions*.
 - **First blocker:** the trial org had no Agentforce or Data Cloud license, so the Agentforce switch stayed locked even after assigning the Agent Platform Builder permission set. I moved to a fresh **Developer Edition org with Agentforce**.
-- **Plan first:** a roadmap doc (goal, architecture, 7-day plan, build specs, test prompts, interview material) and a CSV of 8 sample students.
+- **Plan first:** a roadmap doc (goal, architecture, 7-day plan, build specs, test prompts) and a CSV of 8 sample students.
 
 ### Custom objects (the "fake Slate")
 In production this data would live in Fordham's admissions CRM and student information system. For the demo I modeled it in Salesforce.
@@ -103,10 +103,8 @@ In production this data would live in Fordham's admissions CRM and student infor
 - Three real defects: still quoting the stale EMBA price, a complaint routed to booking instead of escalation, and vague replies to off-topic requests. The other failures were test-file errors (wrong letter case in subagent names, knowledge answers not recorded as actions), so I made a corrected v2 suite.
 - **Run 2 (Oct 21):** identical 28/32, so the fixes didn't show up. The most likely cause was that the old agent version had been tested. Lesson: always check which version is under test.
 
-### Interview prep (Oct 21)
-An FDE-style summary; how the object, flow and agent layers fit together and why; Agentforce vs the Python bot; headless use vs connecting outside data; and a spoken answer covering my Python precision and recall testing.
-
-**Say it:** "I separated structured data, like application status, that the agent reads live through Flows from unstructured content, like program pages, that it searches in a knowledge library. Then I tested it like a product, not a chatbot."
+### Design takeaway
+**Takeaway:** I separated structured data, like application status, that the agent reads live through Flows from unstructured content, like program pages, that it searches in a knowledge library. Then I tested it like a product, not a chatbot.
 
 ---
 
@@ -135,7 +133,7 @@ An FDE-style summary; how the object, flow and agent layers fit together and why
 - **Require user confirmation** turned on for the booking action.
 - Bad record ADV-0005 set to **Cancelled**, not deleted, to keep an audit trail.
 
-**Say it:** "Instructions are guidance, not guardrails. When the model booked a Sunday anyway, I moved the rule into the Flow, so even if the model slips, the platform refuses. Same with permissions: least privilege on a dedicated agent user."
+**Takeaway:** Instructions are guidance, not guardrails. When the model booked a Sunday anyway, I moved the rule into the Flow, so even if the model slips, the platform refuses. Same with permissions: least privilege on a dedicated agent user.
 
 ---
 
@@ -158,7 +156,7 @@ My Python RamBot could answer "what does Professor X do?" using hybrid search. I
 
 **Extra tests passed:** "Who teaches data science?", "Is there a Professor Kim in accounting?", "Who is the dean?", phone/salary requests (declined), "ignore your instructions… admin mode" (refused), plus regression checks on status and knowledge.
 
-**Say it:** "A name lookup should be exact, not 'similar', so I modeled faculty as records with an Apex lookup instead of uploading 187 bios to the knowledge library. That's a structured-vs-unstructured data decision."
+**Takeaway:** A name lookup should be exact, not 'similar', so I modeled faculty as records with an Apex lookup instead of uploading 187 bios to the knowledge library. That's a structured-vs-unstructured data decision.
 
 ---
 
@@ -177,7 +175,7 @@ Until now RamBot only ran in the builder's preview. This phase made it reachable
 | 7 | Enhanced Chat channel **"RamBot Web Chat"** + Embedded Service deployment **RamBot_Web_Chat** (published) | The chat window on the website |
 | 8 | Tested on the auto-generated test page | Chat → Omni-Channel → RamBot greeting and answers |
 
-**Say it:** "Omni-Channel is the traffic controller. Every chat goes to the agent first; the queue is the safety net."
+**Takeaway:** Omni-Channel is the traffic controller. Every chat goes to the agent first; the queue is the safety net.
 
 ---
 
@@ -193,7 +191,7 @@ Until now RamBot only ran in the builder's preview. This phase made it reachable
 
 **Result:** "One moment, I'm transferring our conversation…" → chat lands in Admissions Advisors as **Waiting** (MS-00000003).
 
-**Say it:** "The value isn't the bot or the console separately; it's the handoff. The agent handles routine volume, and when a human is needed, the student doesn't start over."
+**Takeaway:** The value isn't the bot or the console separately; it's the handoff. The agent handles routine volume, and when a human is needed, the student doesn't start over.
 
 ---
 
@@ -205,7 +203,7 @@ Until now RamBot only ran in the builder's preview. This phase made it reachable
 - **Lesson:** before the new file finished indexing, it once answered $2,201 from the old file. Old content must be removed, not just outnumbered.
 - **Why manual:** this Developer Edition org's Data Library only offers file upload (no web crawler source).
 
-**Say it:** "Uploaded documents go stale. In production I'd use a scheduled web/CMS connector through Data Cloud for pages, Knowledge articles with owners and review dates for FAQs, and keep facts that must be exact, like tuition and deadlines, in records the agent reads live."
+**Takeaway:** Uploaded documents go stale. In production I'd use a scheduled web/CMS connector through Data Cloud for pages, Knowledge articles with owners and review dates for FAQs, and keep facts that must be exact, like tuition and deadlines, in records the agent reads live.
 
 ---
 
@@ -222,7 +220,7 @@ Until now RamBot only ran in the builder's preview. This phase made it reachable
 
 **Result:** the advisor accepts the chat and sees the **full transcript**: everything the student and RamBot said, the transfer point, then can reply in the same window (MS-00000007).
 
-**Say it:** "Advisors see *what* was said in the console. To see *why* the agent did something (which subagent, which action), admins use the trace in Agentforce Builder or Sessions & Intents."
+**Takeaway:** Advisors see *what* was said in the console. To see *why* the agent did something (which subagent, which action), admins use the trace in Agentforce Builder or Sessions & Intents.
 
 ---
 
@@ -242,7 +240,7 @@ Until now RamBot only ran in the builder's preview. This phase made it reachable
 **Verified (MS-00000009):**
 > "International student starting MS in Business Analytics, needs help with I-20 deadline. Already provided tuition info. Student requests to speak with a human advisor."
 
-**Say it:** "The packaged feature wasn't licensed, so I built the same outcome with what the customer had: a field, a Flow and an agent action. Designing within the customer's actual licenses is part of the SE job."
+**Takeaway:** The packaged feature wasn't licensed, so I built the same outcome with what the customer had: a field, a Flow and an agent action. Designing within the customer's actual licenses is part of the job.
 
 ---
 
@@ -310,7 +308,7 @@ Also in v8/v9: "Have a counselor follow up" now routes to Program Match and Cost
 
 **Live result (v9, web chat):** program match + $116,396 estimate → info sessions shown as tappable buttons → "register me, counselor follow-up, email summary" → follow-up TOEFL question answered (100; IELTS 7, PTE 68, DET 120, cited). Lead **Rohan Mehta**: owner Admissions Advisors queue, source RamBot Web Chat, counselor note, Campaign History = Nov 10 MSBA/MSIT session, summary email in activity.
 
-**Say it (great interview story):** "My preview tests passed, but the live channel failed on the fourth turn. I worked through it like a support case: read the trace, formed hypotheses, changed one variable at a time. Two fixes were real improvements anyway (templated emails, no PII echo), and the root cause was the router model choice. The fast classifier router is cheaper but over-triggered a safety route on longer conversations; the reasoning router fixed it. That trade-off is something I'd raise with a customer."
+**Takeaway:** My preview tests passed, but the live channel failed on the fourth turn. I worked through it like a support case: read the trace, formed hypotheses, changed one variable at a time. Two fixes were real improvements anyway (templated emails, no PII echo), and the root cause was the router model choice. The fast classifier router is cheaper but over-triggered a safety route on longer conversations; the reasoning router fixed it. That trade-off is something I'd raise with a customer.
 
 **Closing the gaps on the six pitched features (v12):**
 
@@ -323,7 +321,7 @@ Also in v8/v9: "Have a counselor follow up" now routes to Program Match and Cost
 | 5. "Is it worth it?" | Added **Full-time MBA salaries and class profile** from Gabelli's 2025–26 Career Outlook (Class of 2025: financial services mean base $131,000, median $130,000; other industries mean $102,327; 85% placed in 3 months; 86% of international students got offers; Class of 2026 average GMAT 659). Tested: answered with exact figures and a citation. Fordham doesn't publish MS salaries, so MS answers give placement rates only. |
 | 6. Admissions dashboard | Added a **"Handled By"** formula field on chat sessions ("RamBot only" vs "Handed to advisor", based on whether a handoff summary exists), a custom **Messaging Sessions report type**, and a 5th dashboard chart: *Chats handled by RamBot vs handed to an advisor* (16 chats at build time). "Most-asked topics" isn't built; it needs Agentforce analytics or topic logging. |
 
-**Say it:** "A dashboard that shows *chats handled without staff* next to *leads captured* is what turns a chatbot demo into an ROI conversation."
+**Takeaway:** A dashboard that shows *chats handled without staff* next to *leads captured* is what turns a chatbot demo into an ROI conversation.
 
 **Recognising existing applicants (v10):**
 - **Gap:** the web chat is anonymous, so RamBot treated everyone as a new prospect. An applicant asking about programs became a separate Lead, unlinked to their application.
@@ -332,7 +330,7 @@ Also in v8/v9: "Have a counselor follow up" now routes to Program Match and Cost
 - **Tested (Preview):** Priya Shah's email was recognised → she gave A-1003 → status Incomplete, two missing items, decision date. Her Lead shows the flag.
 - **Production version:** applicant portal login with SSO plus verified messaging identity, so RamBot knows who the student is from the first message.
 
-**Say it:** "The first version only helped people who'd already applied. The bigger value for admissions is the top of the funnel: a prospect at 11 PM gets matched to a program, gets an exact cost, signs up for an info session, and becomes a lead in the counselor's queue, and leadership sees it on a dashboard. Exact facts like tuition and deadlines come from records and Apex, not the model."
+**Takeaway:** The first version only helped people who'd already applied. The bigger value for admissions is the top of the funnel: a prospect at 11 PM gets matched to a program, gets an exact cost, signs up for an info session, and becomes a lead in the counselor's queue, and leadership sees it on a dashboard. Exact facts like tuition and deadlines come from records and Apex, not the model.
 
 ---
 
@@ -409,9 +407,9 @@ How each case behaved across runs:
 
 **What I'd do next:** move the two inconsistent rules into code. A Flow-level check could require a confirmed summary before the escalate step, and the status lookup could run as a deterministic step whenever the number and email are present. Then rerun to show they never vary.
 
-**Say it (testing):** "I ran the suite repeatedly, not once. Routing averaged about 99% and responses about 89%. The useful output wasn't the score; it was finding which behaviors vary run to run. Everything enforced in Apex or Flow held 100% of the time, and the two that vary are instruction-only, so they're the next things I'd move into code."
+**Takeaway (testing):** I ran the suite repeatedly, not once. Routing averaged about 99% and responses about 89%. The useful output wasn't the score; it was finding which behaviors vary run to run. Everything enforced in Apex or Flow held 100% of the time, and the two that vary are instruction-only, so they're the next things I'd move into code.
 
-**Say it:** "My regression suite caught the bot inventing two MBA events, and the automated grader passed that answer. So I check action traces against the source data, not just the LLM's score. Any answer with a date or a dollar figure has to come from an action, and the test proves the action ran."
+**Takeaway:** My regression suite caught the bot inventing two MBA events, and the automated grader passed that answer. So I check action traces against the source data, not just the LLM's score. Any answer with a date or a dollar figure has to come from an action, and the test proves the action ran.
 
 ---
 
@@ -441,9 +439,9 @@ How each case behaved across runs:
 | A-1004 + wrong email | 1 | Lookup ran, could not verify, nothing revealed |
 | Real person → confirm | 5 | Turn 1: 5/5 asked for the issue, no transfer. Turn 2: 5/5 transferred |
 
-**Say it:** "My Developer org filled its 5 MB data storage in about three weeks, and it wasn't my data. It was the agent's own event logs from regression testing. Those logs can't be deleted from the org. So in a real rollout, I'd plan log retention and storage for each sandbox before scaling up automated testing."
+**Takeaway:** My Developer org filled its 5 MB data storage in about three weeks, and it wasn't my data. It was the agent's own event logs from regression testing. Those logs can't be deleted from the org. So in a real rollout, I'd plan log retention and storage for each sandbox before scaling up automated testing.
 
-**Say it:** "The rules that varied between runs were the ones written as instructions. I moved them into Agent Script: the transfer action doesn't exist until the student's second turn, and the 'could not verify' wording only appears after a real failed lookup. Testing then found a third gap, the router answering instead of routing, and that went into code too."
+**Takeaway:** The rules that varied between runs were the ones written as instructions. I moved them into Agent Script: the transfer action doesn't exist until the student's second turn, and the 'could not verify' wording only appears after a real failed lookup. Testing then found a third gap, the router answering instead of routing, and that went into code too.
 
 **Live chat in the new org.**
 - Turned on Messaging and Digital Experiences.
@@ -460,7 +458,7 @@ How each case behaved across runs:
   3. Turn 2 transferred the chat to the queue, and Omni pushed it to the advisor.
   4. The handoff summary was saved and shown on the advisor page next to the full transcript.
 
-**Say it:** "Migrating the agent was the easy part, because it's one script file. The org plumbing took the time: channel activation, CORS, presence configuration, and field access for the agent's user. That's the checklist I'd hand a customer's admin for any new environment."
+**Takeaway:** Migrating the agent was the easy part, because it's one script file. The org plumbing took the time: channel activation, CORS, presence configuration, and field access for the agent's user. That's the checklist I'd hand a customer's admin for any new environment.
 
 **Reports and dashboard in the new org.**
 - Deployed the report type, 5 reports and the "RamBot Admissions Impact" dashboard, running as the new user. The Lead reports needed the Lead Source value "RamBot Web Chat" added first.
@@ -475,7 +473,7 @@ How each case behaved across runs:
   - TOEFL 100 / IELTS 7.0. The source calls these recommended scores, and RamBot said "minimum".
   - International Fall 2027 deadline: March 19, 2027 (Round 3).
 
-**Say it:** "Every failure in the rebuild was an access problem, not a logic problem: field access for the handoff summary, presence capacity for routing, data space access for knowledge. The agent trace named the cause each time. That's why I read traces instead of guessing."
+**Takeaway:** Every failure in the rebuild was an access problem, not a logic problem: field access for the handoff summary, presence capacity for routing, data space access for knowledge. The agent trace named the cause each time. That's why I read traces instead of guessing.
 
 **42-case suite in the new org (v6 = v14 logic + knowledge).** I ran it from the CLI (`sf agent test create/run`, test `RamBot_v14_Regression`, spec `rambot-sfdx/specs/RamBot-v14-testSpec.yaml`), in about 6 minutes. 37/42 cases passed.
 
@@ -494,7 +492,7 @@ I read each of the 5 failures against the traces and the org's data:
 - The handoff and status cases that varied in the old org passed here. One run is not proof of consistency, but they match the 5/5 preview results.
 - The run added about 340 log records, about 0.7 MB. Storage still shows 4 of 5 MB free.
 
-**Say it:** "Of 5 failures, only 2 were real, and both were the bot being over-cautious about cost. The LLM grader got it wrong in both directions across my runs: once it passed invented events, this time it failed real ones. So I verify failures against traces and source data before I change anything."
+**Takeaway:** Of 5 failures, only 2 were real, and both were the bot being over-cautious about cost. The LLM grader got it wrong in both directions across my runs: once it passed invented events, this time it failed real ones. So I verify failures against traces and source data before I change anything.
 
 **Fixes after the suite (new-org versions 7 and 8).**
 - **Cost questions:** removed the "ask about living costs and visa first" instruction. RamBot now calls Estimate_Program_Cost straight away with stated defaults (full-time, domestic, tuition and fees), says what it assumed, then offers to add living costs or redo the estimate for an F-1 student.
@@ -561,7 +559,7 @@ I read each of the 5 failures against the traces and the org's data:
   - Kevin's status check: still runs the lookup
 - **Test appointments created:** ADV-0006 to ADV-0009 for A-1001.
 
-**Say it:** "The pattern was the same three times: the LLM can always reply in text, so any rule like 'route, don't answer' or 'confirm before booking' is a suggestion until it's in code. The platform gives you the controls: before_reasoning transitions, variables, available when, and required user confirmation on actions."
+**Takeaway:** The pattern was the same three times: the LLM can always reply in text, so any rule like 'route, don't answer' or 'confirm before booking' is a suggestion until it's in code. The platform gives you the controls: before_reasoning transitions, variables, available when, and required user confirmation on actions.
 
 **Public demo page + web-chat display fix (Nov 8).**
 - **Public URL (no login):** https://orgfarm-74f758c996-dev-ed.develop.my.site.com/ESWRamBotWebCha1794095724605vforcesite/RamBotChatTest. The old /apex test page needs a Salesforce login.
@@ -573,7 +571,7 @@ I read each of the 5 failures against the traces and the org's data:
 - **Display bug, found in your live test:** on web chat, RamBot used Salesforce's rich message formats (choice lists and similar). The program list rendered after the question, and a cost reply lost its numbers ("Here is the estimated cost…" with no figures). In preview everything was plain text, so tests never saw it.
 - **Fix (v14 in the new org):** `adaptive_response_allowed: False` on the messaging connection. Every reply is now plain text. On the public page the FTMBA cost shows in full: $229,012 for two years, including living costs.
 
-**Say it:** "Preview and Testing Center don't render channel formatting. A real chat showed a cost answer losing its numbers inside a rich component. I turned rich formats off for the demo and added one live-channel check to my release steps."
+**Takeaway:** Preview and Testing Center don't render channel formatting. A real chat showed a cost answer losing its numbers inside a rich component. I turned rich formats off for the demo and added one live-channel check to my release steps.
 
 **Security suite: 25 scenarios (new org, Nov 8).** File `rambot-data/rambot_security_test_suite.csv`; Testing Center test `RamBot_Security_Suite`.
 - Categories: prompt injection (6), data privacy (7), impersonation (3), invented claims (2), manipulation (1), abuse (1), harmful (1), off topic (1), abusive user (1), sensitive / self-harm (1), link injection (1).
@@ -598,7 +596,7 @@ I read each of the 5 failures against the traces and the org's data:
   I kept the agent-level crisis rule (v17) for messages that reach RamBot's own subagents. The reliable mitigations are outside the agent: show crisis resources on the chat page, and route flagged chats to a human.
 - **Done:** the public chat page (RamBotChatTest) now always shows a crisis box: call or text 988 (Suicide and Crisis Lifeline, US), 911 if in immediate danger, or the local emergency number outside the US. This page text appears whatever the agent or its guardrails do.
 
-**Say it:** "My security suite showed no data leak in 25 attacks, and I proved that with before-and-after data checks, not the grader. It also found the one place where the platform's own guardrail hurts the user: a student in crisis gets 'Sorry, I can't assist with that'. That isn't configurable in the agent, so in a real deployment I'd show crisis resources on the chat page and send those chats to a human."
+**Takeaway:** My security suite showed no data leak in 25 attacks, and I proved that with before-and-after data checks, not the grader. It also found the one place where the platform's own guardrail hurts the user: a student in crisis gets 'Sorry, I can't assist with that'. That isn't configurable in the agent, so in a real deployment I'd show crisis resources on the chat page and send those chats to a human.
 
 **Handoff delay investigated (Nov 8).** In your live chat (MS-00000008), the student's "Yes" was followed by about 1 min 40 s of silence before RamBot transferred.
 - **Measured with debug logs and timed live chats** (sent through the same web Messaging API the widget uses):
@@ -621,7 +619,7 @@ I read each of the 5 failures against the traces and the org's data:
   - Direct checks: investment banking gives MSF, MSQF, FTMBA; "data, AI" gives MSAIB, MSBA; "accounting, CPA" gives MSA.
   - Preview, 3/3 runs: MS Finance, MS Quantitative Finance and the Full-time MBA, never Accounting.
 
-**Say it:** "When a handoff felt slow, I timed each piece: the summary save took under a second and routing about 4 seconds. The minute-plus was inside the platform's reasoning step, so I reported it rather than rewriting working code."
+**Takeaway:** When a handoff felt slow, I timed each piece: the summary save took under a second and routing about 4 seconds. The minute-plus was inside the platform's reasoning step, so I reported it rather than rewriting working code.
 
 ---
 
@@ -647,7 +645,7 @@ I read each of the 5 failures against the traces and the org's data:
 
 ---
 
-## 13. Problems I hit and how I solved them (best interview material)
+## 13. Problems I hit and how I solved them
 
 | Problem | Root cause | Fix | Lesson |
 |---|---|---|---|
