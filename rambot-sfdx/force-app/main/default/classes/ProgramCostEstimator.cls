@@ -17,6 +17,8 @@ public with sharing class ProgramCostEstimator {
         public Boolean includeLivingCosts;
         @InvocableVariable(label='Study Mode' description='Optional: Full-time or Part-time. Part-time assumes about 6 credits per term (Fall, Spring and Summer), so more terms of fees and a longer program. Leave blank for full-time.')
         public String studyMode;
+        @InvocableVariable(label='Scholarship Amount' description='Optional: a scholarship or award amount in US dollars that the student mentions, to show the cost after it. Leave blank if none.')
+        public Decimal scholarshipAmount;
     }
 
     public class Response {
@@ -73,6 +75,11 @@ public with sharing class ProgramCostEstimator {
                 total += living;
                 lines.add('- Estimated living costs (food, housing, books, transport, personal): ' + m(LIVING_COSTS_PER_YEAR) + ' per year x ' + years + ' = ' + m(living));
                 lines.add('Estimated total cost of attendance: ' + m(total));
+            }
+            if (req.scholarshipAmount != null && req.scholarshipAmount > 0) {
+                Decimal award = Math.min(req.scholarshipAmount, tuition);
+                lines.add('- Less a scholarship of ' + m(award) + (award < req.scholarshipAmount ? ' (capped at tuition)' : '') + ' (an example amount, not an award decision)');
+                lines.add((req.includeLivingCosts == true ? 'Estimated total cost of attendance after that scholarship: ' : 'Total billed by Fordham after that scholarship: ') + m(total - award));
             }
             lines.add('Assumptions: 2026-27 rates for students entering Fall 2023 or later; ' + terms + ' terms' + (partTime ? ' at about 6 credits per term' : '') + '; rates may rise in later years. '
                 + (partTime ? 'Tuition is the same total because it is charged per credit; part-time adds terms of fees, and F-1 students must study full-time. ' : '')

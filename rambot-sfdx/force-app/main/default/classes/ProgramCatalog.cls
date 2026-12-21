@@ -37,9 +37,21 @@ public with sharing class ProgramCatalog {
             }
             List<Program__c> matches = filterByKeywords(filtered, req.keywords);
             String note = '';
+            // Programs the student names outright are always listed, even if a filter (such as F-1) excludes them,
+            // so the agent can say what the program is and why it may not fit instead of saying it doesn't exist.
+            List<Program__c> named = namedPrograms(all, req.keywords);
+            Set<Id> listed = new Map<Id, Program__c>(matches).keySet().clone();
+            List<String> excluded = new List<String>();
+            for (Program__c p : named) {
+                if (!listed.contains(p.Id)) {
+                    matches.add(p);
+                    excluded.add(p.Name);
+                }
+            }
+            if (!excluded.isEmpty()) note = 'Also listed because the student named them, though they do not meet every filter (check F-1 eligibility and format): ' + String.join(excluded, '; ') + '.\n\n';
             if (matches.isEmpty() && !filtered.isEmpty()) {
                 matches = filtered;
-                note = 'No program matched the keywords exactly, so all programs that fit the other filters are listed.\n\n';
+                note = note + 'No program matched the keywords exactly, so all programs that fit the other filters are listed.\n\n';
             }
             Response res = new Response();
             res.programCount = matches.size();
@@ -57,7 +69,7 @@ public with sharing class ProgramCatalog {
         'MSF-ONLINE' => 'finance; corporate finance; asset management; wealth management; financial analyst; markets',
         'MSQF' => 'quantitative finance; quant; investment banking; trading; risk management; derivatives; financial engineering; asset management; hedge fund; fintech; markets',
         'FTMBA' => 'mba; investment banking; consulting; strategy; leadership; general management; career switch; pivot; finance; marketing; product management',
-        'PMBA' => 'mba; part-time mba; leadership; general management; career advancement',
+        'PMBA' => 'mba; professional mba; part-time mba; part time mba; evening mba; working professional; leadership; general management; career advancement',
         'EMBA' => 'executive mba; senior leadership; executive; general management',
         'MSA' => 'accounting; cpa; audit; assurance; tax',
         'MSBA' => 'business analytics; analytics; data science; data analyst; statistics; machine learning; business intelligence',
@@ -72,6 +84,19 @@ public with sharing class ProgramCatalog {
 
     static final Set<String> STOP = new Set<String>{ 'ms', 'in', 'of', 'and', 'the', 'program', 'programs', 'degree', 'masters', 'master',
         'want', 'career', 'careers', 'job', 'jobs', 'into', 'get', 'go', 'work', 'role', 'roles', 'field', 'a', 'an', 'to', 'for', 'my', 'from' };
+
+    // Programs whose full name or code appears in the keywords, e.g. "Professional MBA" or "PMBA".
+    static List<Program__c> namedPrograms(List<Program__c> programs, String keywords) {
+        List<Program__c> hits = new List<Program__c>();
+        if (String.isBlank(keywords)) return hits;
+        String kw = ' ' + keywords.toLowerCase().replaceAll('[^a-z0-9]+', ' ').trim() + ' ';
+        for (Program__c p : programs) {
+            String plainName = ' ' + p.Name.toLowerCase().replaceAll('[^a-z0-9]+', ' ').trim() + ' ';
+            String code = ' ' + p.Program_Code__c.toLowerCase().replaceAll('[^a-z0-9]+', ' ').trim() + ' ';
+            if (kw.contains(plainName) || kw.contains(code)) hits.add(p);
+        }
+        return hits;
+    }
 
     // Scores each program against the keywords and returns the strongest matches, best first.
     // Whole career phrases (e.g. "investment banking") count most, then name/code words, then career words, then "Ideal for" text.
@@ -93,9 +118,12 @@ public with sharing class ProgramCatalog {
             String ideal = (p.Ideal_For__c == null ? '' : p.Ideal_For__c).toLowerCase();
             Integer s = 0;
             for (String phrase : careers.split(';')) {
-                String ph = phrase.trim();
+                String ph = phrase.trim().replaceAll('[^a-z0-9]+', ' ');
                 if (ph.contains(' ') && kw.contains(' ' + ph + ' ')) s += 6;
             }
+            // A program the student names outright (e.g. "Professional MBA") always ranks at the top.
+            String plainName = ' ' + p.Name.toLowerCase().replaceAll('[^a-z0-9]+', ' ').trim() + ' ';
+            if (kw.contains(plainName) || kw.contains(' ' + p.Program_Code__c.toLowerCase().replaceAll('[^a-z0-9]+', ' ') + ' ')) s += 20;
             String careerWords = ' ' + careers.replaceAll('[^a-z0-9]+', ' ') + ' ';
             for (String w : words) {
                 if (nameHay.contains(w)) s += 3;

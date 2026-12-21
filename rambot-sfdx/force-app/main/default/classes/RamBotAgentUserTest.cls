@@ -103,6 +103,32 @@ private class RamBotAgentUserTest {
     }
 
     @IsTest
+    static void scholarshipAndNamedProgramAsAgent() {
+        System.runAs(agentUser()) {
+            ProgramCostEstimator.Request base = new ProgramCostEstimator.Request();
+            base.program = 'MSF';
+            base.isInternational = true;
+            base.includeLivingCosts = true;
+            ProgramCostEstimator.Request award = new ProgramCostEstimator.Request();
+            award.program = 'MSF';
+            award.isInternational = true;
+            award.includeLivingCosts = true;
+            award.scholarshipAmount = 15000;
+            List<ProgramCostEstimator.Response> r = ProgramCostEstimator.estimate(new List<ProgramCostEstimator.Request>{ base, award });
+            Assert.isTrue(r[1].estimate.contains('after that scholarship'), 'Scholarship line missing: ' + r[1].estimate);
+            Assert.isFalse(r[0].estimate.contains('after that scholarship'), 'No scholarship line without an amount');
+
+            ProgramCatalog.Request named = new ProgramCatalog.Request();
+            named.keywords = 'Professional MBA vs Executive MBA, part-time while working';
+            ProgramCatalog.Response res = ProgramCatalog.getPrograms(new List<ProgramCatalog.Request>{ named })[0];
+            Assert.isTrue(res.programs.contains('(PMBA)') && res.programs.contains('(EMBA)'), 'Both named MBAs should be listed: ' + res.programs);
+            named.needsF1 = true;
+            ProgramCatalog.Response f1 = ProgramCatalog.getPrograms(new List<ProgramCatalog.Request>{ named })[0];
+            Assert.isTrue(f1.programs.contains('(PMBA)'), 'A named program should still be listed under the F-1 filter: ' + f1.programs);
+        }
+    }
+
+    @IsTest
     static void handoffTriggerRenamesUser() {
         List<MessagingSession> chats = [SELECT MessagingEndUserId FROM MessagingSession WHERE MessagingEndUserId != null ORDER BY CreatedDate DESC LIMIT 1];
         if (chats.isEmpty()) {
