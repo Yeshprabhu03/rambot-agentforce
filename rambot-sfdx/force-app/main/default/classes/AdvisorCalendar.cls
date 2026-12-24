@@ -1,9 +1,9 @@
 // Advising hours and open call times for RamBot.
 // Hours: Monday to Friday, 9:00 AM to 5:00 PM Eastern Time. Calls are 30 minutes; one advisor, so one call per time.
-// Public holidays are not modelled yet.
+// Closed days come from Setup > Holidays, so admissions can change them without code. Only dated holidays are read, not recurring ones.
 public with sharing class AdvisorCalendar {
     public static final String QUEUE_NAME = 'Admissions Advisors';
-    public static final String HOURS_TEXT = 'Monday to Friday, 9:00 AM to 5:00 PM Eastern Time';
+    public static final String HOURS_TEXT = 'Monday to Friday, 9:00 AM to 5:00 PM Eastern Time, except university holidays';
     static final String TZ = 'America/New_York';
     static final Integer OPEN_HOUR = 9;
     static final Integer CLOSE_HOUR = 17;
@@ -52,6 +52,53 @@ public with sharing class AdvisorCalendar {
         }
     }
 
+    // Closed days in a date range, as date -> holiday name. System mode: the agent user has no access to Setup data, and only the name is used.
+    static Map<Date, String> closedDays(Date fromD, Date toD) {
+        Map<Date, String> closed = new Map<Date, String>();
+        for (Holiday h : [SELECT Name, ActivityDate FROM Holiday
+                WHERE IsRecurrence = false AND ActivityDate >= :fromD AND ActivityDate <= :toD WITH SYSTEM_MODE]) {
+            closed.put(h.ActivityDate, h.Name);
+        }
+        return closed;
+    }
+
+    static Date easternDate(Datetime t) {
+        return Date.valueOf(t.format('yyyy-MM-dd', TZ));
+    }
+
+    // Why the university is closed that day, or null if it is open.
+    public static String holidayProblem(Datetime t) {
+        Date d = easternDate(t);
+        String name = closedDays(d, d).get(d);
+        return name == null ? null : 'The university is closed that day (' + name + ').';
+    }
+
+    public class HolidayRequest {
+        @InvocableVariable(label='Start Time')
+        public Datetime startTime;
+    }
+
+    public class HolidayResponse {
+        @InvocableVariable(label='Closed' description='true when the university is closed that day.')
+        public Boolean closed;
+        @InvocableVariable(label='Reason' description='Why the time cannot be booked. Blank when open.')
+        public String reason;
+    }
+
+    // Used by the Book Advising Appointment flow, so both booking paths share one holiday rule.
+    @InvocableMethod(label='Check University Holiday' description='Checks whether the university is closed on the day of a requested appointment.')
+    public static List<HolidayResponse> checkHoliday(List<HolidayRequest> requests) {
+        List<HolidayResponse> out = new List<HolidayResponse>();
+        for (HolidayRequest req : requests) {
+            HolidayResponse res = new HolidayResponse();
+            String problem = req.startTime == null ? null : holidayProblem(req.startTime);
+            res.closed = problem != null;
+            res.reason = problem == null ? '' : 'Not booked: ' + problem;
+            out.add(res);
+        }
+        return out;
+    }
+
     // Why a start time can't be booked, or null if it is a valid call time.
     public static String slotProblem(Datetime start) {
         Integer weekday = Integer.valueOf(start.format('u', TZ));
@@ -59,6 +106,10 @@ public with sharing class AdvisorCalendar {
         Integer minute = Integer.valueOf(start.format('m', TZ));
         if (weekday > 5) {
             return 'That day is a weekend. Advisor calls are ' + HOURS_TEXT + '.';
+        }
+        String holiday = holidayProblem(start);
+        if (holiday != null) {
+            return holiday;
         }
         if (hour < OPEN_HOUR || hour * 60 + minute + SLOT_MINUTES > CLOSE_HOUR * 60) {
             return 'That time is outside advising hours (' + HOURS_TEXT + ').';
@@ -85,14 +136,31 @@ public with sharing class AdvisorCalendar {
         return taken;
     }
 
+    // Closed weekdays in the booking window, so the agent can answer "are you open on ...?" from data. Blank if none.
+    public static String closedNote() {
+        Date today = easternDate(now());
+        Map<Date, String> closed = closedDays(today, today.addDays(DAYS_AHEAD));
+        List<Date> days = new List<Date>(closed.keySet());
+        days.sort();
+        List<String> names = new List<String>();
+        for (Date d : days) {
+            names.add(fromEastern(d, 12, 0).format('EEEE, MMMM d', TZ) + ' (' + closed.get(d) + ')');
+        }
+        return names.isEmpty() ? '' : '\nUniversity closed, no calls: ' + String.join(names, '; ') + '.';
+    }
+
     // The next open call times: at most one morning and one afternoon time per day, so the choices are spread out.
     public static List<Datetime> openSlots(Integer count) {
         List<Datetime> out = new List<Datetime>();
         Datetime earliest = now().addMinutes(MIN_NOTICE_MINUTES);
-        Date today = Date.valueOf(now().format('yyyy-MM-dd', TZ));
+        Date today = easternDate(now());
+        Map<Date, String> closed = closedDays(today, today.addDays(DAYS_AHEAD));
         Set<Long> taken = booked(now(), now().addDays(DAYS_AHEAD + 1));
         for (Integer i = 0; i <= DAYS_AHEAD && out.size() < count; i++) {
             Date d = today.addDays(i);
+            if (closed.containsKey(d)) {
+                continue;
+            }
             Boolean morning = false;
             Boolean afternoon = false;
             for (Integer m = OPEN_HOUR * 60; m + SLOT_MINUTES <= CLOSE_HOUR * 60 && out.size() < count; m += SLOT_MINUTES) {

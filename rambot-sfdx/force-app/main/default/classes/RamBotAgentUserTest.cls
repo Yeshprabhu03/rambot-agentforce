@@ -183,6 +183,41 @@ private class RamBotAgentUserTest {
         Assert.isNotNull(AdvisorCalendar.advisorOnline(), 'Presence check runs');
     }
 
+    @IsTest
+    static void holidaysAreClosedAsAgent() {
+        System.runAs(new User(Id = UserInfo.getUserId())) {
+            insert new Holiday(Name = 'Test Closure', ActivityDate = Date.newInstance(2027, 6, 7), IsAllDay = true);
+        }
+        Application__c app = [SELECT Name, Student_Email__c FROM Application__c WHERE Student_Email__c != null LIMIT 1];
+        // Friday 4 June 2027, 4:30 PM Eastern: the next weekday, Monday 7 June, is a holiday.
+        AdvisorCalendar.nowOverride = AdvisorCalendar.fromEastern(Date.newInstance(2027, 6, 4), 16, 30);
+        System.runAs(agentUser()) {
+            AdvisorAvailability.Response res = AdvisorAvailability.check(new List<AdvisorAvailability.Request>{ new AdvisorAvailability.Request() })[0];
+            Assert.isTrue(res.openSlots.startsWith('1. Tuesday, June 8 at 9:00 AM ET'), res.openSlots);
+            Assert.isTrue(res.openSlots.contains('Monday, June 7 (Test Closure)'), res.openSlots);
+
+            ScheduleAdvisorCall.Response closed = ScheduleAdvisorCall.schedule(new List<ScheduleAdvisorCall.Request>{ callRequest('2027-06-07 14:00') })[0];
+            Assert.isFalse(closed.booked, 'Holiday should not book');
+            Assert.isTrue(closed.slotError.contains('Test Closure'), closed.slotError);
+            Assert.isFalse(closed.otherOpenSlots.contains('2027-06-07'), closed.otherOpenSlots);
+
+            // The applicant flow follows the same rule, and still books the next open day.
+            Flow.Interview.Book_Advising_Appointment shut = bookFlow(app, 7);
+            Assert.isTrue(String.valueOf(shut.getVariableValue('slotError')).contains('Test Closure'), 'Flow: ' + shut.getVariableValue('slotError'));
+            Assert.isNull(shut.getVariableValue('ConfirmationNumber'));
+            Flow.Interview.Book_Advising_Appointment open = bookFlow(app, 8);
+            Assert.isNotNull(open.getVariableValue('ConfirmationNumber'), 'Flow should book an open day: ' + open.getVariableValue('slotError'));
+        }
+    }
+
+    static Flow.Interview.Book_Advising_Appointment bookFlow(Application__c app, Integer juneDay) {
+        Flow.Interview.Book_Advising_Appointment f = new Flow.Interview.Book_Advising_Appointment(new Map<String, Object>{
+            'applicationNumber' => app.Name, 'studentEmail' => app.Student_Email__c, 'topic' => 'Admissions',
+            'appointmentTime' => AdvisorCalendar.fromEastern(Date.newInstance(2027, 6, juneDay), 14, 0) });
+        f.start();
+        return f;
+    }
+
     static ScheduleAdvisorCall.Request callRequest(String slot) {
         ScheduleAdvisorCall.Request r = new ScheduleAdvisorCall.Request();
         r.firstName = 'Agent';

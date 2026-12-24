@@ -1,5 +1,25 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Flow xmlns="http://soap.sforce.com/2006/04/metadata">
+    <actionCalls>
+        <name>Check_Holiday</name>
+        <label>Check Holiday</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <actionName>AdvisorCalendar</actionName>
+        <actionType>apex</actionType>
+        <connector>
+            <targetReference>Valid_Time_Slot</targetReference>
+        </connector>
+        <flowTransactionModel>CurrentTransaction</flowTransactionModel>
+        <inputParameters>
+            <name>startTime</name>
+            <value>
+                <elementReference>appointmentTime</elementReference>
+            </value>
+        </inputParameters>
+        <nameSegment>AdvisorCalendar</nameSegment>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </actionCalls>
     <apiVersion>68.0</apiVersion>
     <areMetricsLoggedToDataCloud>false</areMetricsLoggedToDataCloud>
     <assignments>
@@ -19,6 +39,19 @@
             <operator>Assign</operator>
             <value>
                 <elementReference>Get_New_Appointments.Name</elementReference>
+            </value>
+        </assignmentItems>
+    </assignments>
+    <assignments>
+        <name>Set_Holiday_Error</name>
+        <label>Set Holiday Error</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignmentItems>
+            <assignToReference>slotError</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <elementReference>Check_Holiday.reason</elementReference>
             </value>
         </assignmentItems>
     </assignments>
@@ -52,7 +85,7 @@
                 </rightValue>
             </conditions>
             <connector>
-                <targetReference>Valid_Time_Slot</targetReference>
+                <targetReference>Check_Holiday</targetReference>
             </connector>
             <label>Found</label>
         </rules>
@@ -66,6 +99,21 @@
             <targetReference>Set_Slot_Error</targetReference>
         </defaultConnector>
         <defaultConnectorLabel>Invalid Slot</defaultConnectorLabel>
+        <rules>
+            <name>University_Closed</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>Check_Holiday.closed</leftValueReference>
+                <operator>EqualTo</operator>
+                <rightValue>
+                    <booleanValue>true</booleanValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>Set_Holiday_Error</targetReference>
+            </connector>
+            <label>University Closed</label>
+        </rules>
         <rules>
             <name>Valid_Slot</name>
             <conditionLogic>and</conditionLogic>

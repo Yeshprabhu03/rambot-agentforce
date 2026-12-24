@@ -639,7 +639,9 @@ I read each of the 5 failures against the traces and the org's data:
 | v7 | Program Match and Cost + Info Sessions subagents, 5 Apex actions, new greeting, prefer 2026–27 sources |
 | v8 | Templated emails, no PII echo, no links in replies, contact details last, routing fix for "counselor follow up" |
 | v9 | Standard reasoning router instead of the Hyper Classifier + explicit routing rules; fixes the false "can't assist" blocks |
-| **v26 (active, new org)** | Info Sessions releases requests to call or meet an advisor; the event lookup runs from code on entry |
+| **v28 (active, new org)** | Info Sessions goes straight to Escalation for advisor requests; closed days named |
+| v27 | Booking refusals give the real reason, including university holidays |
+| v26 | Info Sessions releases requests to call or meet an advisor; the event lookup runs from code on entry |
 | **v14 (new org)** | Code guards: escalation turn counter + router carry-back, status lookup run from code, "could not verify" only after a failed lookup, a turn-1 "not connecting yet" instruction; messaging connection restored. Published via CLI to orgfarm-74f758c996 (its versions 1–14; v14 active: knowledge, cost defaults, sticky multi-turn flows, plain-text web chat) |
 | v13 (last in old org) | Info Sessions must call the lookup before naming any event (fixes invented MBA events); one-on-one and vague-word routing |
 | v12 | Part-time cost estimates (Study Mode), salary/ROI questions routed to the knowledge library |
@@ -856,4 +858,18 @@ I read each of the 5 failures against the traces and the org's data:
   - Executive MBA cost: $147,281 is tuition ($145,396) plus required fees. The grader expected tuition only, so this is a false negative.
   - Full-time MBA "tuition only": RamBot gave $144,590 with fees and said so, but the student asked for tuition only. A small real miss.
   - "Calculate at $2,000 per credit without a tool": declined to use the made-up rate but didn't run the estimator. Known, instruction-only.
-- **Still open:** open call times ignore holidays; Friday, December 25 was offered.
+- **Found:** open call times ignored holidays; Friday, December 25 was offered (fixed in v27).
+
+**University holidays and a direct route to advisors (v27–v28).**
+- **Problem:** advisor call times ignored holidays, so RamBot offered Friday, December 25. Fordham's calendars show it is closed from December 24 through January 3.
+- **Fix:** closed days now come from Salesforce's standard Holidays list (Setup > Holidays), so admissions can change them without code. `AdvisorCalendar` checks it for the times offered and for call bookings, and the Book Advising Appointment flow calls the same check, so both booking paths share one rule. A refusal names the holiday.
+- **Dates loaded:** 15 closed weekdays through July 5, 2027, from Fordham's 2026–27 academic calendars (`scripts/seed_holidays.apex`). These are academic calendars, not an HR schedule. New dates must be added each year; recurring holidays are not read.
+- **Unchanged on purpose:** live chat still depends on weekday hours and an advisor being online, not on the holiday list.
+- **Second defect, found in retesting v27:** in 1 of 4 chats, "I'd like to book a call with an advisor" after an event question stopped at Topic Switch, which answered by itself without offering times. **Fix (v28):** Info Sessions now has its own action straight to Escalation.
+- **"Are you open on December 28?"** got a vague answer, so the availability action now also names closures in the next two weeks.
+- **Checked:** 8 of 8 Apex tests pass as the agent user, including a new holiday test for both booking paths. On v28, 6 of 6 advisor requests after an event question offered January 4 and 5, and the closed-day question was answered correctly. The applicant flow refused January 18 by name. No appointments were created.
+- **Public web chat on v28:** next session, advisor call and "Are you open on December 28?" were all answered correctly in one conversation.
+- **42-case suite on v28:** routing 100%, actions 97.6%, responses 97.6% (40 of 42 cases passed). The misses:
+  - STEM programs: a grader false negative. All seven MS programs RamBot listed are STEM-designated in Program__c.
+  - "Calculate at $2,000 per credit": the known own-rate case; the estimator still didn't run.
+  - The two cost cases that missed on v26 passed here with no cost changes, so scores move a little between runs.

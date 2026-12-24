@@ -13,7 +13,7 @@ public with sharing class AdvisorAvailability {
         public Boolean withinHours;
         @InvocableVariable(label='Advising Hours' description='Advising hours to tell the student.')
         public String advisingHours;
-        @InvocableVariable(label='Open Slots' description='Numbered list of the next open 30-minute call times. Each line ends with [slot YYYY-MM-DD HH:MM]; pass that code to Schedule Advisor Call and never show it to the student.')
+        @InvocableVariable(label='Open Slots' description='Numbered list of the next open 30-minute call times. Each line ends with [slot YYYY-MM-DD HH:MM]; pass that code to Schedule Advisor Call and never show it to the student. Also names any university closures in the next two weeks.')
         public String openSlots;
     }
 
@@ -28,7 +28,7 @@ public with sharing class AdvisorAvailability {
             res.withinHours = within;
             res.liveAvailable = online;
             res.advisingHours = AdvisorCalendar.HOURS_TEXT;
-            res.openSlots = AdvisorCalendar.describe(AdvisorCalendar.openSlots(count));
+            res.openSlots = AdvisorCalendar.describe(AdvisorCalendar.openSlots(count)) + AdvisorCalendar.closedNote();
             out.add(res);
         }
         return out;
