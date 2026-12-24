@@ -42,6 +42,12 @@ variables:
     advisor_slots: mutable string = ""
         description: "Next open advisor call times from Check Advisor Availability."
         visibility: "Internal"
+    events_loaded: mutable boolean = False
+        description: "True once the upcoming events list has been loaded from Find Info Sessions in this conversation."
+        visibility: "Internal"
+    upcoming_events: mutable string = ""
+        description: "Upcoming admissions events from Find Info Sessions with no filter."
+        visibility: "Internal"
     call_booked: mutable boolean = False
         description: "True right after Schedule Advisor Call books a call; ends the escalation on the next turn."
         visibility: "Internal"
@@ -996,13 +1002,19 @@ subagent Info_Sessions:
         set @variables.active_flow = "Info_Sessions"
     reasoning:
         instructions: ->
-            |If the student's latest message is about anything other than finding or registering for admissions events, coffee chats or campus tours (for example application status, application fees, deadlines, faculty, or asking for a person), call {!@actions.leave_to_router} right away and do not answer it yourself.
-             Before you name any event, date or time, call {!@actions.Find_Info_Sessions} in this same turn. Never list, guess or invent events, dates or times from memory, and never say you are checking, looking or gathering events unless the action actually ran in this turn; if it returns no events, say none are scheduled. Call {!@actions.Find_Info_Sessions} with the program, topic or location the student mentioned, or leave it blank if none, and list the returned events with the day, date and time. Mention only events the action returns.
+            if @variables.events_loaded == False:
+                run @actions.Find_Info_Sessions
+                    with keyword = ""
+                    set @variables.upcoming_events = @outputs.events
+                set @variables.events_loaded = True
+            |If the student's latest message is about anything other than finding or registering for admissions events, coffee chats or campus tours (for example application status, application fees, deadlines, faculty, or asking to talk to, call, meet or book a time with a person, advisor or counselor), call {!@actions.leave_to_router} right away and do not answer it yourself. A call or meeting with an advisor is not an event: this holds even right after you listed events, and also when the student asks which times are open for a call. Never answer such a request with a list of events, a coffee chat or a campus tour.
+             Next upcoming events, already looked up: {!@variables.upcoming_events}
+             When the student asks about events in general or the next one, answer from that list right away. When they mention a program, topic or location, call {!@actions.Find_Info_Sessions} with it in this same turn and answer from what it returns. Give the day, date and time of each event you mention. Mention only events from that list or returned by the action; never guess or invent one, never leave a placeholder, and never say you are checking or looking. If there are none, say none are scheduled.
              If they want to register, ask for their first name, last name and email if not already given, then call {!@actions.Register_for_Info_Session} with the exact event name and the event date (YYYY-MM-DD) shown in the list. Share the result as returned, including that they should also complete the form on Fordham's Gabelli graduate admissions events page to receive the session link. Never say they are registered unless the action says so. If Existing Applicant comes back true, tell the student it looks like they may already have an application on file under that email and offer to check its status; a status check needs their application number (A-####) and email. Never share any application details unless the Application Status check verifies them.
-             For one-on-one help, mention the free 25-minute Zoom coffee chat with an admissions officer and the Lincoln Center campus tours, both bookable on Fordham's events page.
+             Only when the student asks about coffee chats, campus tours or visiting, mention the free 25-minute Zoom coffee chat with an admissions officer and the Lincoln Center campus tours, both bookable on Fordham's events page.
         actions:
             leave_to_router: @utils.transition to @subagent.topic_switch
-                description: "Use only when the student changes subject to something this task cannot handle, such as asking for a human, an application status, or an unrelated question."
+                description: "Use when the student asks for anything other than admissions events, such as a call, meeting or open call times with an advisor or counselor, a human, an application status, or an unrelated question."
                 set @variables.active_flow = ""
             Find_Info_Sessions: @actions.Find_Info_Sessions
                 with keyword = ...

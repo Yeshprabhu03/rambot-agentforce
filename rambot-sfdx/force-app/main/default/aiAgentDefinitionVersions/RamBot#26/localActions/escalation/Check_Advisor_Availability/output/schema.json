@@ -1,0 +1,38 @@
+{
+  "unevaluatedProperties" : false,
+  "properties" : {
+    "advisingHours" : {
+      "title" : "Advising Hours",
+      "description" : "Advising hours to tell the student.",
+      "lightning:type" : "lightning__textType",
+      "lightning:isPII" : false,
+      "copilotAction:isDisplayable" : false,
+      "copilotAction:isUsedByPlanner" : true
+    },
+    "liveAvailable" : {
+      "title" : "Live Available",
+      "description" : "true when it is advising hours and an admissions advisor is online now.",
+      "lightning:type" : "lightning__booleanType",
+      "lightning:isPII" : false,
+      "copilotAction:isDisplayable" : false,
+      "copilotAction:isUsedByPlanner" : true
+    },
+    "openSlots" : {
+      "title" : "Open Slots",
+      "description" : "Next open call times; each line ends with a [slot YYYY-MM-DD HH:MM] code that is never shown to the student.",
+      "lightning:type" : "lightning__textType",
+      "lightning:isPII" : false,
+      "copilotAction:isDisplayable" : false,
+      "copilotAction:isUsedByPlanner" : true
+    },
+    "withinHours" : {
+      "title" : "Within Hours",
+      "description" : "true during advising hours (Monday to Friday, 9:00 AM to 5:00 PM Eastern).",
+      "lightning:type" : "lightning__booleanType",
+      "lightning:isPII" : false,
+      "copilotAction:isDisplayable" : false,
+      "copilotAction:isUsedByPlanner" : true
+    }
+  },
+  "lightning:type" : "lightning__objectType"
+}

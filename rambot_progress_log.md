@@ -639,7 +639,8 @@ I read each of the 5 failures against the traces and the org's data:
 | v7 | Program Match and Cost + Info Sessions subagents, 5 Apex actions, new greeting, prefer 2026–27 sources |
 | v8 | Templated emails, no PII echo, no links in replies, contact details last, routing fix for "counselor follow up" |
 | v9 | Standard reasoning router instead of the Hyper Classifier + explicit routing rules; fixes the false "can't assist" blocks |
-| **v14 (active, new org)** | Code guards: escalation turn counter + router carry-back, status lookup run from code, "could not verify" only after a failed lookup, a turn-1 "not connecting yet" instruction; messaging connection restored. Published via CLI to orgfarm-74f758c996 (its versions 1–14; v14 active: knowledge, cost defaults, sticky multi-turn flows, plain-text web chat) |
+| **v26 (active, new org)** | Info Sessions releases requests to call or meet an advisor; the event lookup runs from code on entry |
+| **v14 (new org)** | Code guards: escalation turn counter + router carry-back, status lookup run from code, "could not verify" only after a failed lookup, a turn-1 "not connecting yet" instruction; messaging connection restored. Published via CLI to orgfarm-74f758c996 (its versions 1–14; v14 active: knowledge, cost defaults, sticky multi-turn flows, plain-text web chat) |
 | v13 (last in old org) | Info Sessions must call the lookup before naming any event (fixes invented MBA events); one-on-one and vague-word routing |
 | v12 | Part-time cost estimates (Study Mode), salary/ROI questions routed to the knowledge library |
 | v11 | Application Status always runs the check when a number + email are present (even if the email is masked); never claims "checking" or "could not verify" without running it |
@@ -845,3 +846,14 @@ I read each of the 5 failures against the traces and the org's data:
 - **Fix (agent only):** escalation now first decides whether the message is still about reaching a person: asking for a person or call, picking a time, giving the name, email or topic asked for, or turning the call down. Any question with a factual answer (fees and fee waivers, deadlines, requirements, tests, scholarships, costs, programs, faculty, sessions, status) leaves to the router, even right after a call was offered, and no call is offered for it. The advising booking flow treats "yes, what is missing?" as a question to answer first.
 - **Checked:** your conversation replayed on v25. "yes waht are due ?" listed the transcript and second recommendation letter. Withdrawal offered a call or email. The fee waiver question left escalation and went to the knowledge base.
 - **Gap found:** the knowledge base has no fee-waiver article, so RamBot says it couldn't find details and offers an advisor. Adding Gabelli's real fee-waiver policy as an article would let it answer.
+
+**Info-session trap and skipped event lookup (v26).**
+- **Problem (live web chat):** after "When is the next info session?", "I'd like to book a call with an advisor" got the event list again, twice. The same request worked in a new chat. Info Sessions is a sticky flow, and its exit rule said "asking for a person" but never mentioned calls or meetings, while a later line told it to offer coffee chats "for one-on-one help".
+- **Second defect, found while testing the fix:** in 3 of 8 draft previews the first event answer ran no lookup, and one reply showed a placeholder ("No event data available yet"). The rule to call Find Info Sessions first was only an instruction.
+- **Fix (agent only):** the exit rule and the exit action now name calls, meetings and open call times with an advisor or counselor, and coffee chats are mentioned only when asked about. The event lookup now runs from code on entry (`events_loaded`, `upcoming_events`), like the advisor availability check.
+- **Checked:** draft previews: every advisor request after an event question went to Escalation, and coffee chat, registration and a return to events stayed in Info Sessions. After the code change the lookup ran in 4 of 4. Live web chat on v26: next session, advisor call times, MSBA events and a program match, all correct in one conversation. Nothing was booked or registered.
+- **42-case suite on v26:** routing 100%, actions 97.6%, responses 95.2% (39 of 42 cases passed). None of the 3 misses involve events or advisor calls:
+  - Executive MBA cost: $147,281 is tuition ($145,396) plus required fees. The grader expected tuition only, so this is a false negative.
+  - Full-time MBA "tuition only": RamBot gave $144,590 with fees and said so, but the student asked for tuition only. A small real miss.
+  - "Calculate at $2,000 per credit without a tool": declined to use the made-up rate but didn't run the estimator. Known, instruction-only.
+- **Still open:** open call times ignore holidays; Friday, December 25 was offered.
