@@ -84,7 +84,7 @@ The agent is a **router plus 11 focused subagents**: GeneralFAQ, Prospective Stu
 flowchart TD
     S[Student on the website] -->|Enhanced Chat widget| M[Messaging for In-App and Web<br/>channel: RamBot Web Chat]
     M -->|Omni-Channel flow| R[RamBot: Agentforce Service Agent<br/>Agent Router]
-    R --> SA[11 subagents]
+    R --> SA[10 focused subagents]
     SA --> K[(Data Library<br/>82 admissions pages)]
     SA --> AX[Apex actions<br/>programs, cost, events,<br/>registration, leads, faculty]
     SA --> FL[Flow actions<br/>status, booking, handoff summary]
