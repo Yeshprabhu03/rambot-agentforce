@@ -873,3 +873,16 @@ I read each of the 5 failures against the traces and the org's data:
   - STEM programs: a grader false negative. All seven MS programs RamBot listed are STEM-designated in Program__c.
   - "Calculate at $2,000 per credit": the known own-rate case; the estimator still didn't run.
   - The two cost cases that missed on v26 passed here with no cost changes, so scores move a little between runs.
+
+**Counselor notes stay current for the whole chat (v29).**
+- **Problem (your test):** a student gave their details, the lead was saved, and four minutes later they said they want quant trading firms such as Jane Street or Citadel. That never reached the lead, because the note was written once.
+- **Fix:** a new action, `ProspectNoteUpdate`, rewrites the chat's note when the student shares something a counselor should know. Each chat keeps one note line; saving the lead again replaces it. If a counselor has edited the line, the update is added below and their text is kept. The lead ID comes from an agent variable set by code, never from the student.
+- **Also:** notes now ask for goals, programs recommended, cost quoted, event results, advisor requests and start term. The first test wrote "Fall 2027" when the student had given no term, so a term may only be recorded if the student said it.
+- **Found while testing:** Salesforce silently leaves an action out of the agent's tools when its Apex class is missing from the org or the agent user has no access to it. Validation still passes.
+- **Checked:** 9 of 9 Apex tests as the agent user. In draft chats with real actions, later goals, budget, study preference and start term were added, and "ok thanks" and a failed status check were not. On the public web chat, the quant goal was added to the same note.
+- **42-case suite on v29:** routing 100%, actions 97.6%, responses 95.2% (40 of 42 cases passed). v28 also passed 40, but its response score was 97.6%: the own-rate case now misses on response as well as action. The other miss is the Executive MBA grader false negative seen on v26. The security suite was not rerun on v29.
+- **Still open:**
+  - For quant trading goals RamBot suggests Business Analytics, not the MS in Quantitative Finance in its records.
+  - "Have a counselor follow up with me" goes to call booking (3 of 3); adding "and email me a summary" saves a lead (3 of 3). If the student has already asked for an advisor, even the longer request can open a case instead of a lead (seen once).
+  - A start term shared later goes in the note, not the Intended Term field.
+  - One live note said cost was provided when it had not been discussed.

@@ -231,6 +231,67 @@ private class RamBotAgentUserTest {
     }
 
     @IsTest
+    static void leadNoteStaysCurrentAsAgent() {
+        System.runAs(agentUser()) {
+            ProspectLeadCapture.Request lc = new ProspectLeadCapture.Request();
+            lc.firstName = 'Agent';
+            lc.lastName = 'Notes';
+            lc.email = 'agent.notes.test@example.com';
+            lc.programInterest = 'MS in Business Analytics';
+            lc.notes = 'Wants a data role.\nNeeds an F-1 visa.';
+            ProspectLeadCapture.Response saved = ProspectLeadCapture.capture(new List<ProspectLeadCapture.Request>{ lc })[0];
+            Assert.isTrue(saved.leadSaved, 'Lead should be kept for the chat: ' + saved.result);
+            Assert.isFalse(saved.savedNote.contains('\n'), 'A note is one line');
+
+            // The student shares a new goal: the note is replaced, not repeated.
+            ProspectNoteUpdate.Request up = new ProspectNoteUpdate.Request();
+            up.leadId = saved.leadId;
+            up.currentNote = saved.savedNote;
+            up.notes = 'Now targets quant trading firms. Needs an F-1 visa.';
+            up.programInterest = 'MS in Quantitative Finance';
+            ProspectNoteUpdate.Response first = ProspectNoteUpdate.updateNote(new List<ProspectNoteUpdate.Request>{ up })[0];
+            Assert.isTrue(first.updated, 'Note update failed as agent');
+            Lead l = [SELECT Description, Program_Interest__c FROM Lead WHERE Id = :saved.leadId];
+            Assert.areEqual(first.savedNote, l.Description);
+            Assert.areEqual('MS in Quantitative Finance', l.Program_Interest__c);
+
+            // Saving the lead again in the same chat also replaces the note.
+            lc.currentLeadId = saved.leadId;
+            lc.currentNote = first.savedNote;
+            lc.notes = 'Quant trading goal. Asked for the email again.';
+            ProspectLeadCapture.Response again = ProspectLeadCapture.capture(new List<ProspectLeadCapture.Request>{ lc })[0];
+            l = [SELECT Description FROM Lead WHERE Id = :saved.leadId];
+            Assert.areEqual(again.savedNote, l.Description);
+            first.savedNote = again.savedNote;
+
+            // A counselor edited the note: their text is kept and the new note is added below.
+            l.Description = 'Called on Monday. ' + l.Description;
+            update l;
+            up.currentNote = first.savedNote;
+            up.notes = 'Prefers Fall 2027.';
+            ProspectNoteUpdate.Response second = ProspectNoteUpdate.updateNote(new List<ProspectNoteUpdate.Request>{ up })[0];
+            String text = [SELECT Description FROM Lead WHERE Id = :saved.leadId].Description;
+            Assert.isTrue(text.startsWith('Called on Monday.') && text.endsWith(second.savedNote), text);
+
+            // A failed booking or registration must not lose the chat's lead.
+            ScheduleAdvisorCall.Request bad = callRequest('2027-03-06 11:00');
+            bad.currentLeadId = saved.leadId;
+            ScheduleAdvisorCall.Response noCall = ScheduleAdvisorCall.schedule(new List<ScheduleAdvisorCall.Request>{ bad })[0];
+            Assert.isTrue(!noCall.booked && noCall.leadSaved && noCall.leadId == saved.leadId, 'Lead lost after a failed booking');
+            InfoSessionRegistration.Request noEvent = new InfoSessionRegistration.Request();
+            noEvent.eventName = 'No such event';
+            noEvent.eventDate = '2027-03-06';
+            noEvent.currentLeadId = saved.leadId;
+            InfoSessionRegistration.Response noReg = InfoSessionRegistration.register(new List<InfoSessionRegistration.Request>{ noEvent })[0];
+            Assert.isTrue(!noReg.registered && noReg.leadId == saved.leadId, 'Lead lost after a failed registration');
+
+            // An unknown lead changes nothing.
+            up.leadId = '00Q000000000000AAA';
+            Assert.isFalse(ProspectNoteUpdate.updateNote(new List<ProspectNoteUpdate.Request>{ up })[0].updated);
+        }
+    }
+
+    @IsTest
     static void handoffSummaryAsAgent() {
         List<MessagingSession> chats = [SELECT Id FROM MessagingSession ORDER BY CreatedDate DESC LIMIT 1];
         if (chats.isEmpty()) {

@@ -3,6 +3,10 @@
 public with sharing class ProspectLeadCapture {
     // Set by upsertLead: true when the email matches an Application already on file.
     public static Boolean lastWasApplicant = false;
+    // Set by upsertLead: the note line just written, so the chat can update it later.
+    public static String lastNote = '';
+    // Set by capture: the note this chat saved before, to be replaced.
+    static String previousNote;
 
     public class Request {
         @InvocableVariable(label='First Name' required=true)
@@ -26,6 +30,10 @@ public with sharing class ProspectLeadCapture {
         // Kept for compatibility with agent versions before v8; ignored.
         @InvocableVariable(label='Email Summary' description='Deprecated. Use Send Email Summary.')
         public String emailSummary;
+        @InvocableVariable(label='Current Lead Id' description='The lead already saved in this chat, if any. Always comes from the agent variable.')
+        public String currentLeadId;
+        @InvocableVariable(label='Current Note' description='The counselor note already saved in this chat, if any, so it is replaced instead of repeated.')
+        public String currentNote;
     }
 
     public class Response {
@@ -35,6 +43,12 @@ public with sharing class ProspectLeadCapture {
         public Boolean saved;
         @InvocableVariable(label='Existing Applicant' description='true if this email matches an application already on file. Offer a status check; never reveal application details from this flag.')
         public Boolean existingApplicant;
+        @InvocableVariable(label='Lead Id' description='The lead for this chat, kept so its note can be updated later. Never show it to the student.')
+        public String leadId;
+        @InvocableVariable(label='Lead Saved' description='true once this chat has a saved lead.')
+        public Boolean leadSaved;
+        @InvocableVariable(label='Saved Note' description='The counselor note saved for this chat.')
+        public String savedNote;
     }
 
     @InvocableMethod(label='Capture Prospect Interest' description='Saves a prospective student as a Lead routed to the Gabelli admissions team, and optionally emails them a summary. Only call after the student agrees to share their name and email.')
@@ -42,10 +56,15 @@ public with sharing class ProspectLeadCapture {
         List<Response> out = new List<Response>();
         for (Request req : requests) {
             Response res = new Response();
+            keepLead(res, req.currentLeadId);
             try {
+                previousNote = req.currentNote;
                 Lead l = upsertLead(req.firstName, req.lastName, req.email, req.programInterest, req.intendedTerm, req.country, req.isInternational, req.notes);
                 res.saved = true;
                 res.existingApplicant = lastWasApplicant;
+                keepLead(res, l.Id);
+                res.savedNote = lastNote == '' ? req.currentNote : lastNote;
+                if (res.savedNote == null) res.savedNote = '';
                 res.result = 'Saved for the Gabelli admissions team. A counselor will follow up.';
                 if (req.sendEmailSummary == true) res.result += ' ' + sendSummary(l, buildSummary(req.firstName, req.programInterest));
             } catch (Exception e) {
@@ -55,6 +74,12 @@ public with sharing class ProspectLeadCapture {
             out.add(res);
         }
         return out;
+    }
+
+    static void keepLead(Response res, String leadId) {
+        res.leadId = leadId == null ? '' : leadId;
+        res.leadSaved = String.isNotBlank(leadId);
+        if (res.savedNote == null) res.savedNote = '';
     }
 
     public static Lead upsertLead(String firstName, String lastName, String email, String program, String term, String country, Boolean intl, String notes) {
@@ -67,9 +92,12 @@ public with sharing class ProspectLeadCapture {
         if (String.isNotBlank(term)) l.Intended_Term__c = term.left(40);
         if (String.isNotBlank(country)) l.Country = country;
         if (intl != null) l.Is_International__c = intl;
+        lastNote = '';
         if (String.isNotBlank(notes)) {
-            String stamp = 'RamBot ' + Datetime.now().format('yyyy-MM-dd HH:mm') + ': ' + notes;
-            l.Description = String.isBlank(l.Description) ? stamp : (l.Description + '\n' + stamp).left(32000);
+            String stamp = ProspectNoteUpdate.noteLine(notes);
+            lastNote = stamp;
+            l.Description = ProspectNoteUpdate.replaceLine(l.Description, previousNote, stamp);
+            previousNote = null;
         }
         // Flag returning applicants for the counselor. Email alone is not verification, so details stay on the Lead only.
         // System mode on purpose: the agent user cannot read applicant emails, so it can never look up an application by email itself.

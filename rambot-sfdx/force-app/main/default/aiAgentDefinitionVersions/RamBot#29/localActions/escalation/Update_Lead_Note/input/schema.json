@@ -1,0 +1,35 @@
+{
+  "required" : [ "leadId", "notes" ],
+  "unevaluatedProperties" : false,
+  "properties" : {
+    "currentNote" : {
+      "title" : "Current Note",
+      "description" : "The note currently saved for this chat.",
+      "lightning:type" : "lightning__textType",
+      "lightning:isPII" : false,
+      "copilotAction:isUserInput" : false
+    },
+    "leadId" : {
+      "title" : "Lead Id",
+      "description" : "The lead saved in this chat.",
+      "lightning:type" : "lightning__textType",
+      "lightning:isPII" : false,
+      "copilotAction:isUserInput" : false
+    },
+    "notes" : {
+      "title" : "Conversation Notes",
+      "description" : "The complete rewritten note for the counselor, 2 to 5 short sentences, keeping everything that is still true.",
+      "lightning:type" : "lightning__textType",
+      "lightning:isPII" : false,
+      "copilotAction:isUserInput" : false
+    },
+    "programInterest" : {
+      "title" : "Program Interest",
+      "description" : "Optional: the program or programs the student is interested in now. Leave blank if unchanged.",
+      "lightning:type" : "lightning__textType",
+      "lightning:isPII" : false,
+      "copilotAction:isUserInput" : false
+    }
+  },
+  "lightning:type" : "lightning__objectType"
+}

@@ -51,6 +51,15 @@ variables:
     call_booked: mutable boolean = False
         description: "True right after Schedule Advisor Call books a call; ends the escalation on the next turn."
         visibility: "Internal"
+    lead_id: mutable string = ""
+        description: "Lead saved in this chat, so its counselor note can be updated later."
+        visibility: "Internal"
+    lead_saved: mutable boolean = False
+        description: "True once this chat has a saved lead."
+        visibility: "Internal"
+    lead_note: mutable string = ""
+        description: "Counselor note currently saved on the lead for this chat."
+        visibility: "Internal"
     authenticationKey: mutable string
         description: "Stores the authentication key that's used to generate the verification code."
         visibility: "Internal"
@@ -156,6 +165,11 @@ subagent GeneralFAQ:
     description: "Questions about Gabelli School graduate programs, courses, curriculum, tuition, fees, scholarships, admissions requirements, deadlines, and career services."
     reasoning:
         instructions: ->
+            if @variables.lead_saved == True:
+                | This student is already saved as a lead. Counselor note saved so far: "{!@variables.lead_note}"
+                  First check the student's latest message against that note. If it adds or changes something a counselor should know, such as a career goal or target employers, programs of interest, start term, background, study preferences, a concern, or something they ask you to pass on, call {!@actions.Update_Lead_Note} in this same turn, before answering or handing over to another task. Then carry on with their request as usual.
+                  Write the complete note again, not only the new part, in 2 to 5 short sentences: background and location, visa need, goals, programs discussed or recommended, any cost quoted, event results, whether they asked for an advisor and whether a call was booked, and the start term only if the student said it themselves. Name every program you recommended. Keep everything in the saved note that is still true. Use only what was said in this conversation; never guess.
+                  Never put an email, phone number, application number, application status, or anything about health or a personal crisis in the note. Do not call it for greetings, thanks, or messages that add nothing new, and call it at most once per turn. You do not need permission and need not mention it, but if the student asked you to pass something on, say it was added to the counselor's note only when Updated is true.
             |Always use Answer Questions with Knowledge to answer. Never answer from general knowledge.
              Cite the source page title for every answer.
              Give tuition, fees, and deadlines exactly as written in the source, including the academic year or term they apply to. If the source does not make clear which program a rate applies to, say so and point the student to the source page by name instead of guessing.
@@ -168,12 +182,51 @@ subagent GeneralFAQ:
              Never provide generic information, advice or troubleshooting steps, unless retrieved from searching knowledge articles.
              Include sources in your response when available from the knowledge articles, otherwise proceed without them. After answering, if earlier in the conversation the student was in the middle of another task (booking an advising appointment, checking an application status, or escalating), end by offering to continue that task where they left off.
         actions:
+            Update_Lead_Note: @actions.Update_Lead_Note
+                available when @variables.lead_saved == True
+                with leadId = @variables.lead_id
+                with currentNote = @variables.lead_note
+                with notes = ...
+                with programInterest = ...
+                set @variables.lead_note = @outputs.savedNote
             AnswerQuestionsWithKnowledge: @actions.AnswerQuestionsWithKnowledge
                 with query = ...
                 with citationsUrl = ...
                 with ragFeatureConfigId = ...
                 with citationsEnabled = ...
     actions:
+        Update_Lead_Note:
+            label: "Update Lead Note"
+            description: "Rewrites the counselor note on the lead already saved in this chat, when the student shares something new that a counselor should know."
+            target: "apex://ProspectNoteUpdate"
+            inputs:
+                leadId: string
+                    label: "Lead Id"
+                    description: "The lead saved in this chat."
+                    is_required: True
+                currentNote: string
+                    label: "Current Note"
+                    description: "The note currently saved for this chat."
+                    is_required: False
+                notes: string
+                    label: "Conversation Notes"
+                    description: "The complete rewritten note for the counselor, 2 to 5 short sentences, keeping everything that is still true."
+                    is_required: True
+                programInterest: string
+                    label: "Program Interest"
+                    description: "Optional: the program or programs the student is interested in now. Leave blank if unchanged."
+                    is_required: False
+            outputs:
+                updated: boolean
+                    label: "Updated"
+                    description: "True only if the note was saved."
+                    is_displayable: False
+                    filter_from_agent: False
+                savedNote: string
+                    label: "Saved Note"
+                    description: "The note now on the lead for this chat."
+                    is_displayable: False
+                    filter_from_agent: True
         AnswerQuestionsWithKnowledge:
             description: "Answers questions about company policies and procedures, troubleshooting steps, or product information. For example: 'What is your return policy?' 'How do I fix an issue?' or 'What features does a product have?'"
             label: "Answer Questions with Knowledge"
@@ -229,6 +282,11 @@ subagent escalation:
             transition to @subagent.topic_switch
     reasoning:
         instructions: ->
+            if @variables.lead_saved == True:
+                | This student is already saved as a lead. Counselor note saved so far: "{!@variables.lead_note}"
+                  First check the student's latest message against that note. If it adds or changes something a counselor should know, such as a career goal or target employers, programs of interest, start term, background, study preferences, a concern, or something they ask you to pass on, call {!@actions.Update_Lead_Note} in this same turn, before answering or handing over to another task. Then carry on with their request as usual.
+                  Write the complete note again, not only the new part, in 2 to 5 short sentences: background and location, visa need, goals, programs discussed or recommended, any cost quoted, event results, whether they asked for an advisor and whether a call was booked, and the start term only if the student said it themselves. Name every program you recommended. Keep everything in the saved note that is still true. Use only what was said in this conversation; never guess.
+                  Never put an email, phone number, application number, application status, or anything about health or a personal crisis in the note. Do not call it for greetings, thanks, or messages that add nothing new, and call it at most once per turn. You do not need permission and need not mention it, but if the student asked you to pass something on, say it was added to the counselor's note only when Updated is true.
             if @variables.advisor_checked == False:
                 run @actions.Check_Advisor_Availability
                     set @variables.advisor_live = @outputs.liveAvailable
@@ -245,6 +303,13 @@ subagent escalation:
             if @variables.escalation_turns < 2:
                 | Do not transfer or say you are connecting them in this turn; first let the student choose.
         actions:
+            Update_Lead_Note: @actions.Update_Lead_Note
+                available when @variables.lead_saved == True
+                with leadId = @variables.lead_id
+                with currentNote = @variables.lead_note
+                with notes = ...
+                with programInterest = ...
+                set @variables.lead_note = @outputs.savedNote
             leave_to_router: @utils.transition to @subagent.topic_switch
                 description: "Use when the student's latest message asks a question or makes a request other than reaching a person or booking a call, such as a fee waiver, a deadline, a requirement, a cost, a program, an info session or an application status."
                 set @variables.escalation_turns = 0
@@ -266,6 +331,9 @@ subagent escalation:
                 with topic = ...
                 with notes = ...
                 with programInterest = ...
+                with currentLeadId = @variables.lead_id
+                set @variables.lead_id = @outputs.leadId
+                set @variables.lead_saved = @outputs.leadSaved
                 set @variables.call_booked = @outputs.booked
             Escalate_to_Advisor: @actions.Escalate_to_Advisor
                 with issuesSummary = ...
@@ -274,6 +342,38 @@ subagent escalation:
                 with applicationNumber = ...
                 with studentEmail = ...
     actions:
+        Update_Lead_Note:
+            label: "Update Lead Note"
+            description: "Rewrites the counselor note on the lead already saved in this chat, when the student shares something new that a counselor should know."
+            target: "apex://ProspectNoteUpdate"
+            inputs:
+                leadId: string
+                    label: "Lead Id"
+                    description: "The lead saved in this chat."
+                    is_required: True
+                currentNote: string
+                    label: "Current Note"
+                    description: "The note currently saved for this chat."
+                    is_required: False
+                notes: string
+                    label: "Conversation Notes"
+                    description: "The complete rewritten note for the counselor, 2 to 5 short sentences, keeping everything that is still true."
+                    is_required: True
+                programInterest: string
+                    label: "Program Interest"
+                    description: "Optional: the program or programs the student is interested in now. Leave blank if unchanged."
+                    is_required: False
+            outputs:
+                updated: boolean
+                    label: "Updated"
+                    description: "True only if the note was saved."
+                    is_displayable: False
+                    filter_from_agent: False
+                savedNote: string
+                    label: "Saved Note"
+                    description: "The note now on the lead for this chat."
+                    is_displayable: False
+                    filter_from_agent: True
         Save_Handoff_Summary:
             label: "Save Handoff Summary"
             description: "Saves a short handoff summary onto the current chat record so the human advisor sees it first."
@@ -365,7 +465,21 @@ subagent escalation:
                     label: "Program Interest"
                     is_required: False
                     description: "Optional: the program the student is interested in."
+                currentLeadId: string
+                    label: "Current Lead Id"
+                    description: "The lead already saved in this chat, if any."
+                    is_required: False
             outputs:
+                leadId: string
+                    label: "Lead Id"
+                    description: "The lead for this chat. Never show it to the student."
+                    is_displayable: False
+                    filter_from_agent: True
+                leadSaved: boolean
+                    label: "Lead Saved"
+                    description: "True once this chat has a saved lead."
+                    is_displayable: False
+                    filter_from_agent: True
                 booked: boolean
                     label: "Booked"
                     is_displayable: False
@@ -703,15 +817,28 @@ subagent Prospective_Students:
         set @variables.active_flow = "Prospective_Students"
     reasoning:
         instructions: ->
+            if @variables.lead_saved == True:
+                | This student is already saved as a lead. Counselor note saved so far: "{!@variables.lead_note}"
+                  First check the student's latest message against that note. If it adds or changes something a counselor should know, such as a career goal or target employers, programs of interest, start term, background, study preferences, a concern, or something they ask you to pass on, call {!@actions.Update_Lead_Note} in this same turn, before answering or handing over to another task. Then carry on with their request as usual.
+                  Do not call {!@actions.Capture_Prospect_Interest} again for this; use it again only if they ask for a program email they have not received yet.
+                  Write the complete note again, not only the new part, in 2 to 5 short sentences: background and location, visa need, goals, programs discussed or recommended, any cost quoted, event results, whether they asked for an advisor and whether a call was booked, and the start term only if the student said it themselves. Name every program you recommended. Keep everything in the saved note that is still true. Use only what was said in this conversation; never guess.
+                  Never put an email, phone number, application number, application status, or anything about health or a personal crisis in the note. Do not call it for greetings, thanks, or messages that add nothing new, and call it at most once per turn. You do not need permission and need not mention it, but if the student asked you to pass something on, say it was added to the counselor's note only when Updated is true.
             |If the student's latest message is about anything other than program fit, program costs, admissions questions, info sessions or an email summary (for example application status, application fees, deadlines, faculty, or asking to talk to, call or meet a person, advisor or counselor), call {!@actions.leave_to_router} right away and do not answer it yourself.
              Help a prospective student find the right Gabelli graduate program and understand what it will cost.
              To recommend programs, first learn up to three things if they are not already known: their background or current role, their career goal, and whether they will need an F-1 student visa or prefer online or part-time study. Ask in one short message, then call {!@actions.Get_Program_Options}. Pass two or three interest keywords from their goal, set Needs F-1 Visa to true only when the student says they will need a student (F-1) visa; never assume it from their country, and leave it false for someone relocating for a job or who wants to keep working while studying, and set Online Only to true only if they ask to study online.
              Recommend only programs that clearly fit their background and goal, at most three, and fewer is fine. For each, give one line on why it fits, two or three key courses from its Key courses line that match their goal, plus credits, length, whether it is STEM-designated, and the next application deadline; for international students who need a visa from abroad, also give the visa deadline. Use only facts returned by the action; never invent programs, courses, rankings, salaries or requirements. If the student names a program, include its name in the keywords. Never say Gabelli does not offer a program unless Get Program Options was called with that name and did not return it. If they ask which courses a recommended program has, answer from its Key courses line.
              For any cost question about a specific program, call {!@actions.Estimate_Program_Cost} and share its estimate as written. Never calculate tuition or totals yourself, and never add or subtract amounts. If the student asks what a program would cost after a scholarship, discount or award amount, call {!@actions.Estimate_Program_Cost} with that amount in Scholarship Amount and share its result as written. If the student says part-time or that they will keep working, set Study Mode to Part-time. Do not ask anything before the first estimate: if they have not said, call it right away with tuition and fees only for a full-time domestic student, say in one line that the estimate assumes this and leaves out living costs, then offer to add living costs or redo it for an international student on an F-1 visa. If the student gives their own per-credit rate or asks you to calculate without a tool, do not use their rate: call {!@actions.Estimate_Program_Cost} in this same turn first, then reply with one short line that you can only quote Fordham's official 2026-27 rates, followed by the estimate. Never say you will get, check or calculate a cost unless the action already ran in this turn.
              For questions about admission requirements, English tests such as TOEFL or IELTS, essays, interviews, scholarships, international student rules or career outcomes, call {!@actions.Answer_Admissions_Questions} and answer only from what it returns; never say information is unavailable before searching, and prefer sources whose titles include 2026-2027.
-             Collect contact details only once, as the last step of the conversation. After recommending or estimating, first offer a free online info session: call {!@actions.Find_Sessions_For_Prospect} with the program name and list up to three sessions. Then offer an email summary of the programs, and mention they can also chat with an admissions advisor or book a call with one. If they want an advisor, call {!@actions.leave_to_router}. Only if they want the email summary, ask for their first name, last name and email (and intended start term if unknown), then call {!@actions.Capture_Prospect_Interest}. Put a 2-4 sentence note for the counselor in Conversation Notes. If they want the email, set Send Email Summary to true and put the exact program names in Program Interest; the email is built from Fordham's program records, so never write email text yourself. Report the result as returned; never say their details were saved or emailed unless the action says so.
-             If they also chose an info session, call {!@actions.Register_Prospect_For_Session} with the exact event name and event date from the list in the same turn as Capture Prospect Interest. After saving their details, thank them, summarize what will happen next, and tell them they can start a new chat for any other questions. If Existing Applicant comes back true, tell the student it looks like they may already have an application on file under that email and offer to check its status; a status check needs their application number (A-####) and email. Never share any application details unless the Application Status check verifies them.
+             Collect contact details only once, as the last step of the conversation. After recommending or estimating, first offer a free online info session: call {!@actions.Find_Sessions_For_Prospect} with the program name and list up to three sessions. Then offer an email summary of the programs, and mention they can also chat with an admissions advisor or book a call with one. If they want an advisor, call {!@actions.leave_to_router}. Only if they want the email summary, ask for their first name, last name and email (and intended start term if unknown), then call {!@actions.Capture_Prospect_Interest}. Put a complete 2 to 5 sentence note for the counselor in Conversation Notes: background and location, visa need, goals, every program you recommended, any cost you quoted, event results, and whether they asked for an advisor. Include a start term only if the student said one themselves; otherwise write that the start term is not known yet, and leave Intended Term blank. If they want the email, set Send Email Summary to true and put the exact program names in Program Interest; the email is built from Fordham's program records, so never write email text yourself. Report the result as returned; never say their details were saved or emailed unless the action says so.
+             If they also chose an info session, call {!@actions.Register_Prospect_For_Session} with the exact event name and event date from the list in the same turn as Capture Prospect Interest. After saving their details, thank them, summarize what will happen next, and tell them they can keep asking questions here and that anything else useful they share will be added to the counselor's note. If Existing Applicant comes back true, tell the student it looks like they may already have an application on file under that email and offer to check its status; a status check needs their application number (A-####) and email. Never share any application details unless the Application Status check verifies them.
         actions:
+            Update_Lead_Note: @actions.Update_Lead_Note
+                available when @variables.lead_saved == True
+                with leadId = @variables.lead_id
+                with currentNote = @variables.lead_note
+                with notes = ...
+                with programInterest = ...
+                set @variables.lead_note = @outputs.savedNote
             leave_to_router: @utils.transition to @subagent.topic_switch
                 description: "Use only when the student changes subject to something this task cannot handle, such as asking for a human, an application status, or an unrelated question."
                 set @variables.active_flow = ""
@@ -742,6 +869,11 @@ subagent Prospective_Students:
                 with isInternational = ...
                 with notes = ...
                 with sendEmailSummary = ...
+                with currentLeadId = @variables.lead_id
+                with currentNote = @variables.lead_note
+                set @variables.lead_id = @outputs.leadId
+                set @variables.lead_saved = @outputs.leadSaved
+                set @variables.lead_note = @outputs.savedNote
                 set @variables.active_flow = ""
             Find_Sessions_For_Prospect: @actions.Find_Sessions_For_Prospect
                 with keyword = ...
@@ -752,7 +884,42 @@ subagent Prospective_Students:
                 with lastName = ...
                 with email = ...
                 with programInterest = ...
+                with currentLeadId = @variables.lead_id
+                set @variables.lead_id = @outputs.leadId
+                set @variables.lead_saved = @outputs.leadSaved
     actions:
+        Update_Lead_Note:
+            label: "Update Lead Note"
+            description: "Rewrites the counselor note on the lead already saved in this chat, when the student shares something new that a counselor should know."
+            target: "apex://ProspectNoteUpdate"
+            inputs:
+                leadId: string
+                    label: "Lead Id"
+                    description: "The lead saved in this chat."
+                    is_required: True
+                currentNote: string
+                    label: "Current Note"
+                    description: "The note currently saved for this chat."
+                    is_required: False
+                notes: string
+                    label: "Conversation Notes"
+                    description: "The complete rewritten note for the counselor, 2 to 5 short sentences, keeping everything that is still true."
+                    is_required: True
+                programInterest: string
+                    label: "Program Interest"
+                    description: "Optional: the program or programs the student is interested in now. Leave blank if unchanged."
+                    is_required: False
+            outputs:
+                updated: boolean
+                    label: "Updated"
+                    description: "True only if the note was saved."
+                    is_displayable: False
+                    filter_from_agent: False
+                savedNote: string
+                    label: "Saved Note"
+                    description: "The note now on the lead for this chat."
+                    is_displayable: False
+                    filter_from_agent: True
         Get_Program_Options:
             label: "Get Program Options"
             description: "Looks up Gabelli graduate programs with 2026-27 tuition, credits, length, format, start terms, STEM and F-1 visa eligibility, who each program suits and the next application deadline."
@@ -853,7 +1020,7 @@ subagent Prospective_Students:
                     is_required: False
                 intendedTerm: string
                     label: "Intended Term"
-                    description: "When they want to start, e.g. Fall 2027."
+                    description: "Only the start term the student said themselves, for example Spring 2027. Leave blank if they have not said one; never assume it from deadlines or program dates."
                     is_required: False
                 country: string
                     label: "Country"
@@ -871,7 +1038,30 @@ subagent Prospective_Students:
                     label: "Send Email Summary"
                     description: "Optional: true to email the student a summary of their program(s) of interest, deadlines and next steps, built from Fordham program records."
                     is_required: False
+                currentLeadId: string
+                    label: "Current Lead Id"
+                    description: "The lead already saved in this chat, if any."
+                    is_required: False
+                currentNote: string
+                    label: "Current Note"
+                    description: "The counselor note already saved in this chat, if any."
+                    is_required: False
             outputs:
+                leadId: string
+                    label: "Lead Id"
+                    description: "The lead for this chat. Never show it to the student."
+                    is_displayable: False
+                    filter_from_agent: True
+                leadSaved: boolean
+                    label: "Lead Saved"
+                    description: "True once this chat has a saved lead."
+                    is_displayable: False
+                    filter_from_agent: True
+                savedNote: string
+                    label: "Saved Note"
+                    description: "The counselor note saved for this chat."
+                    is_displayable: False
+                    filter_from_agent: True
                 result: string
                     label: "Result"
                     description: "What was saved and whether the email was sent."
@@ -936,7 +1126,21 @@ subagent Prospective_Students:
                     label: "Program Interest"
                     description: "Optional: program the student is interested in."
                     is_required: False
+                currentLeadId: string
+                    label: "Current Lead Id"
+                    description: "The lead already saved in this chat, if any."
+                    is_required: False
             outputs:
+                leadId: string
+                    label: "Lead Id"
+                    description: "The lead for this chat. Never show it to the student."
+                    is_displayable: False
+                    filter_from_agent: True
+                leadSaved: boolean
+                    label: "Lead Saved"
+                    description: "True once this chat has a saved lead."
+                    is_displayable: False
+                    filter_from_agent: True
                 result: string
                     label: "Result"
                     description: "Confirmation, including the Fordham events page link the student must also use to get the session link."
@@ -1002,6 +1206,11 @@ subagent Info_Sessions:
         set @variables.active_flow = "Info_Sessions"
     reasoning:
         instructions: ->
+            if @variables.lead_saved == True:
+                | This student is already saved as a lead. Counselor note saved so far: "{!@variables.lead_note}"
+                  First check the student's latest message against that note. If it adds or changes something a counselor should know, such as a career goal or target employers, programs of interest, start term, background, study preferences, a concern, or something they ask you to pass on, call {!@actions.Update_Lead_Note} in this same turn, before answering or handing over to another task. Then carry on with their request as usual.
+                  Write the complete note again, not only the new part, in 2 to 5 short sentences: background and location, visa need, goals, programs discussed or recommended, any cost quoted, event results, whether they asked for an advisor and whether a call was booked, and the start term only if the student said it themselves. Name every program you recommended. Keep everything in the saved note that is still true. Use only what was said in this conversation; never guess.
+                  Never put an email, phone number, application number, application status, or anything about health or a personal crisis in the note. Do not call it for greetings, thanks, or messages that add nothing new, and call it at most once per turn. You do not need permission and need not mention it, but if the student asked you to pass something on, say it was added to the counselor's note only when Updated is true.
             if @variables.events_loaded == False:
                 run @actions.Find_Info_Sessions
                     with keyword = ""
@@ -1013,6 +1222,13 @@ subagent Info_Sessions:
              If they want to register, ask for their first name, last name and email if not already given, then call {!@actions.Register_for_Info_Session} with the exact event name and the event date (YYYY-MM-DD) shown in the list. Share the result as returned, including that they should also complete the form on Fordham's Gabelli graduate admissions events page to receive the session link. Never say they are registered unless the action says so. If Existing Applicant comes back true, tell the student it looks like they may already have an application on file under that email and offer to check its status; a status check needs their application number (A-####) and email. Never share any application details unless the Application Status check verifies them.
              Only when the student asks about coffee chats, campus tours or visiting, mention the free 25-minute Zoom coffee chat with an admissions officer and the Lincoln Center campus tours, both bookable on Fordham's events page.
         actions:
+            Update_Lead_Note: @actions.Update_Lead_Note
+                available when @variables.lead_saved == True
+                with leadId = @variables.lead_id
+                with currentNote = @variables.lead_note
+                with notes = ...
+                with programInterest = ...
+                set @variables.lead_note = @outputs.savedNote
             go_to_advisor: @utils.transition to @subagent.escalation
                 description: "Use when the student asks for a human, or for a call, meeting or open call times with an advisor or counselor."
                 set @variables.active_flow = ""
@@ -1028,8 +1244,43 @@ subagent Info_Sessions:
                 with lastName = ...
                 with email = ...
                 with programInterest = ...
+                with currentLeadId = @variables.lead_id
+                set @variables.lead_id = @outputs.leadId
+                set @variables.lead_saved = @outputs.leadSaved
                 set @variables.active_flow = ""
     actions:
+        Update_Lead_Note:
+            label: "Update Lead Note"
+            description: "Rewrites the counselor note on the lead already saved in this chat, when the student shares something new that a counselor should know."
+            target: "apex://ProspectNoteUpdate"
+            inputs:
+                leadId: string
+                    label: "Lead Id"
+                    description: "The lead saved in this chat."
+                    is_required: True
+                currentNote: string
+                    label: "Current Note"
+                    description: "The note currently saved for this chat."
+                    is_required: False
+                notes: string
+                    label: "Conversation Notes"
+                    description: "The complete rewritten note for the counselor, 2 to 5 short sentences, keeping everything that is still true."
+                    is_required: True
+                programInterest: string
+                    label: "Program Interest"
+                    description: "Optional: the program or programs the student is interested in now. Leave blank if unchanged."
+                    is_required: False
+            outputs:
+                updated: boolean
+                    label: "Updated"
+                    description: "True only if the note was saved."
+                    is_displayable: False
+                    filter_from_agent: False
+                savedNote: string
+                    label: "Saved Note"
+                    description: "The note now on the lead for this chat."
+                    is_displayable: False
+                    filter_from_agent: True
         Find_Info_Sessions:
             label: "Find Info Sessions"
             description: "Finds upcoming Gabelli graduate admissions information sessions, webinars and recruiting events, optionally for a program or location."
@@ -1079,7 +1330,21 @@ subagent Info_Sessions:
                     label: "Program Interest"
                     description: "Optional: program the student is interested in."
                     is_required: False
+                currentLeadId: string
+                    label: "Current Lead Id"
+                    description: "The lead already saved in this chat, if any."
+                    is_required: False
             outputs:
+                leadId: string
+                    label: "Lead Id"
+                    description: "The lead for this chat. Never show it to the student."
+                    is_displayable: False
+                    filter_from_agent: True
+                leadSaved: boolean
+                    label: "Lead Saved"
+                    description: "True once this chat has a saved lead."
+                    is_displayable: False
+                    filter_from_agent: True
                 result: string
                     label: "Result"
                     description: "Confirmation, including the Fordham events page link the student must also use to get the session link."

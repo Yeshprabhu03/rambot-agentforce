@@ -19,6 +19,8 @@ public with sharing class ScheduleAdvisorCall {
         public String notes;
         @InvocableVariable(label='Program Interest' description='Optional: the program the student is interested in.')
         public String programInterest;
+        @InvocableVariable(label='Current Lead Id' description='The lead already saved in this chat, if any. Always comes from the agent variable.')
+        public String currentLeadId;
     }
 
     public class Response {
@@ -34,6 +36,10 @@ public with sharing class ScheduleAdvisorCall {
         public String otherOpenSlots;
         @InvocableVariable(label='Email Result' description='Whether the confirmation email was sent.')
         public String emailResult;
+        @InvocableVariable(label='Lead Id' description='The lead for this chat, kept so its note can be updated later. Never show it to the student.')
+        public String leadId;
+        @InvocableVariable(label='Lead Saved' description='true once this chat has a saved lead.')
+        public Boolean leadSaved;
     }
 
     @InvocableMethod(label='Schedule Advisor Call' description='Books a 30-minute call with a Gabelli admissions advisor at a weekday time between 9:00 AM and 5:00 PM Eastern, saves the student as a lead and emails them a confirmation.')
@@ -48,6 +54,8 @@ public with sharing class ScheduleAdvisorCall {
     static Response scheduleOne(Request req) {
         Response res = new Response();
         res.booked = false;
+        res.leadId = req.currentLeadId == null ? '' : req.currentLeadId;
+        res.leadSaved = String.isNotBlank(req.currentLeadId);
         Datetime start = AdvisorCalendar.parseSlot(req.slot);
         String problem = start == null ? 'That time could not be read. Use a weekday date and time between 9:00 AM and 5:00 PM Eastern.' : AdvisorCalendar.slotProblem(start);
         if (problem != null) {
@@ -68,6 +76,8 @@ public with sharing class ScheduleAdvisorCall {
                 Topic__c = topic, Call_Notes__c = notes.left(255));
             insert as user appt;
             res.booked = true;
+            res.leadId = l.Id;
+            res.leadSaved = true;
             res.confirmationNumber = [SELECT Name FROM Advising_Appointment__c WHERE Id = :appt.Id WITH USER_MODE].Name;
             res.callTime = AdvisorCalendar.label(start);
             res.emailResult = sendConfirmation(l.Id, req.firstName.trim(), res.callTime, topic, res.confirmationNumber);
